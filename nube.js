@@ -22,7 +22,10 @@ return{
   // Devuelve el usuario que ya había entrado, o null. avisa() se llama si después sale en otra pestaña.
   async usuario(avisa){const{u,auth}=await abre();await auth.authStateReady();const x=auth.currentUser;
     if(x)u.onAuthStateChanged(auth,y=>{if(y?.uid!==x.uid)avisa()});
-    return x&&{uid:x.uid,correo:x.email}},
+    // El nombre y el logo van en la propia cuenta: se piden al servidor por si se cambiaron en otro dispositivo.
+    if(x)await Promise.race([u.reload(x).catch(()=>{}),new Promise(r=>setTimeout(r,3000))]);
+    return x&&{uid:x.uid,correo:x.email,nombre:x.displayName||'',logo:/\/av-([a-z]+)\.webp$/.exec(x.photoURL||'')?.[1]||''}},
+  async perfil(nombre,logo){const{u,auth}=await abre();await u.updateProfile(auth.currentUser,{displayName:nombre,photoURL:'https://puesto001fjcastilla.github.io/hogar-y-escuela/img/av-'+logo+'.webp'})},
   async entrar(correo,clave){const{u,auth}=await abre();await u.signInWithEmailAndPassword(auth,correo,clave)},
   async olvido(correo){const{u,auth}=await abre();await u.sendPasswordResetEmail(auth,correo)},
   async salir(){const{u,f,auth,fs}=await abre();await u.signOut(auth);try{await f.terminate(fs);await f.clearIndexedDbPersistence(fs)}catch{/* otra pestaña abierta la está usando */}},

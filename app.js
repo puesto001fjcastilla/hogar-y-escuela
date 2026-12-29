@@ -36,14 +36,21 @@ function dbLocal(){
 const MARCA='hogar-escuela-sesion';let user=null;
 function marca(v){try{if(v===undefined)return localStorage.getItem(MARCA)==='1';v?localStorage.setItem(MARCA,'1'):localStorage.removeItem(MARCA)}catch{}return false}
 const donde=()=>db?.nube?'en tu cuenta':'en este dispositivo';
+const LOGOS={mama:'Mamá coneja',verde:'Conejito del chaleco verde',rosa:'Conejita del vestido rosa',amarillo:'Conejito de la bufanda amarilla',lector:'Conejito en el jardín',escoba:'Conejita con la escoba'};
+const logo=()=>Object.hasOwn(LOGOS,user?.logo||'')?user.logo:'mama';
 function pintaCuenta(){
   const e=$('cu');e.hidden=!!window.claude?.use||!window.NUBE;if(e.hidden)return;
-  e.innerHTML=marca()?`${user?`<span class="m">${esc(user.correo)}</span> `:''}${btn('salir','Salir','t')}`:btn('entrar','Entrar con mi usuario')}
+  e.innerHTML=marca()?`${user?`<button class="pf" data-a="perfil" aria-label="Cambiar mi nombre y mi logo"><img src="img/av-${logo()}.webp" alt=""><b>${esc(user.nombre||'Poner mi nombre')}</b></button>`:''}${btn('salir','Salir','t')}`:btn('entrar','Entrar con mi usuario')}
 const FALLO={'auth/invalid-credential':'El correo o la contraseña no son correctos.','auth/wrong-password':'El correo o la contraseña no son correctos.','auth/user-not-found':'El correo o la contraseña no son correctos.','auth/invalid-email':'Ese correo no está bien escrito.','auth/user-disabled':'Este usuario está desactivado.','auth/too-many-requests':'Demasiados intentos. Espera unos minutos.','auth/network-request-failed':'No hay conexión. Inténtalo de nuevo.'};
 const fallo=e=>FALLO[e?.code]||'No he podido conectar. Inténtalo dentro de un momento.';
 async function entra(){
   const b=$('fe').querySelector('button.p');b.disabled=true;$('fe-e').textContent='Entrando…';
   try{await NUBE.entrar($('fe-c').value.trim(),$('fe-p').value);marca(true);location.reload()}catch(e){if($('fe')){b.disabled=false;$('fe-e').textContent=fallo(e)}}}
+async function guardaPerfil(){
+  const b=$('fp').querySelector('button.p'),nombre=$('fp-n').value.trim(),l=$('fp').querySelector('[name=logo]:checked').value;
+  if(!nombre){$('fp-e').textContent='Escribe el nombre que quieres que aparezca.';$('fp-n').focus();return}
+  b.disabled=true;$('fp-e').textContent='Guardando…';
+  try{await NUBE.perfil(nombre,l);Object.assign(user,{nombre,logo:l});pintaCuenta();$('dlg').close();toast('Perfil guardado.')}catch(e){if($('fp')){b.disabled=false;$('fp-e').textContent=fallo(e)}}}
 // Primera entrada con la cuenta vacía: se ofrece subir lo que ya había en este navegador.
 function ofreceSubir(){
   let v;try{v=Object.keys(JSON.parse(localStorage.getItem(LOCAL)||'{}')).length}catch{}
@@ -165,6 +172,7 @@ const vals=()=>Object.fromEntries([...$('dlg').querySelectorAll('input,select,te
 $('dlg').addEventListener('close',()=>{if($('dlg').open)return;dl=null;$('dlg').innerHTML='';render()});
 document.addEventListener('submit',e=>{e.preventDefault();
   if(e.target.id==='fe'){entra();return}
+  if(e.target.id==='fp'){guardaPerfil();return}
   if(e.target.id==='fb'){const a=$('buy').value.split(',').map(s=>s.trim()).filter(Boolean);if(a.length&&a.every(n=>save({id:uid(),k:'buy',n}))){$('buy').value='';render(true);$('buy').focus()}return}
   const v=vals(),{k,x}=dl,d=DIA.map((_,i)=>i).filter(i=>v['f-d'+i]),lin=s=>s.split('\n').map(t=>t.trim()).filter(Boolean),num=(s,m=1)=>Math.max(m,Math.round(+s)||m);
   if(k==='week'){const w=Math.min(36,num(v['f-w'])),old=all('mat');if(!old.every(m=>save({...m,pos:(w-1)*m.d.length})))return;$('dlg').close();toast(`Todo colocado en la semana ${w}.`,()=>old.forEach(save));return}
@@ -179,6 +187,7 @@ document.addEventListener('submit',e=>{e.preventDefault();
 
 const A={
 entrar(){dlgCopia('Entrar con mi usuario','<form id="fe"><label for="fe-c">Correo<input id="fe-c" type="email" autocomplete="username" required></label><label for="fe-p">Contraseña<input id="fe-p" type="password" autocomplete="current-password" required></label><p id="fe-e" role="status" style="margin-top:12px;color:var(--red)"></p><div class="row"><button class="p">Entrar</button><button type="button" data-a="close">Cancelar</button></div><button type="button" class="t" data-a="olvido">Crear o recuperar mi contraseña</button></form>','');$('fe-c').focus()},
+perfil(){dlgCopia('Mi perfil',`<form id="fp"><label for="fp-n">Mi nombre<input id="fp-n" maxlength="40" autocomplete="nickname" required value="${esc(user.nombre)}"></label><fieldset><legend>Mi logo</legend><div class="lg">${Object.entries(LOGOS).map(([k,t])=>`<label><input type="radio" name="logo" value="${k}" ${k===logo()?'checked':''} aria-label="${t}"><img src="img/av-${k}.webp" alt=""></label>`).join('')}</div></fieldset><p class="m" style="margin-top:12px">Entras con ${esc(user.correo)}</p><p id="fp-e" role="status" style="margin-top:8px;color:var(--red)"></p><div class="row"><button class="p">Guardar</button><button type="button" data-a="close">Cancelar</button></div></form>`,'');$('fp-n').focus()},
 async olvido(){const c=$('fe-c');if(!c.value||!c.checkValidity()){$('fe-e').textContent='Escribe primero tu correo.';c.focus();return}
   $('fe-e').textContent='Enviando…';let m='Si ese correo tiene usuario, recibirás un mensaje para elegir tu contraseña. Mira también en el correo no deseado.';try{await NUBE.olvido(c.value.trim())}catch(e){if(e?.code!=='auth/user-not-found')m=fallo(e)}if($('fe-e'))$('fe-e').textContent=m},
 async salir(){if(Object.values(pend).some(Boolean)){toast('Espera un momento: aún se están guardando cambios.');return}
