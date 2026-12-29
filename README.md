@@ -3,7 +3,7 @@
 Planificador familiar en español para educar en casa y organizar el hogar, con aspecto de cuento ilustrado.
 
 - **Hoy:** lecciones del día por bloques, citas, comidas y limpieza.
-- **Estudios:** materias, progreso y diario de lo narrado.
+- **Estudios:** materias, por dónde vais y por dónde tocaría ir, y lo hecho semana a semana.
 - **Casa:** menú semanal, lista de la compra y reparto de tareas.
 - **Agenda:** extraescolares, reuniones, citas y vacaciones.
 

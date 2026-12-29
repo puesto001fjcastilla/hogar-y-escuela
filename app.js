@@ -83,6 +83,7 @@ mat:x=>({n:txt(x.n),libro:txt(x.libro),b:ent(x.b,0,BLOQUES.length-1),d:diasOk(x.
 task:x=>({n:txt(x.n),who:txt(x.who),d:diasOk(x.d),done:hechos(x.done,()=>1)}),
 ev:x=>FECHA.test(x.date)?{n:txt(x.n),tipo:txt(x.tipo),date:x.date,hora:txt(x.hora),hasta:FECHA.test(x.hasta)?x.hasta:'',who:txt(x.who),lugar:txt(x.lugar),sem:!!x.sem}:null,
 buy:x=>({n:txt(x.n),ok:!!x.ok}),
+curso:x=>FECHA.test(x.ini)?{ini:x.ini}:null,
 menu:x=>({p:Array.from({length:14},(_,i)=>txt(x.p?.[i]))})};
 function leeCopia(t){
   const c=JSON.parse(t);if(c?.app!=='hogar-y-escuela'||!Array.isArray(c.datos))throw Error('formato');
@@ -108,6 +109,42 @@ function lec(m,i){
   if(i>=total(m))return{t:'Plan terminado: añade nuevas lecturas',a:''};
   const j=Math.floor(i/m.rep),[t,a,l]=m.lec[j].split('|');
   return{t:t.trim(),l:l?.trim(),a:a?.trim()||m.act[(m.rep>1?i%m.rep:j)%m.act.length]||'',s:m.rep>1?`día ${i%m.rep+1} de ${m.rep}`:''}}
+/* progreso: lo hecho cada semana y por dónde tocaría ir desde el inicio del curso, sin contar vacaciones */
+const abiertas=new Set([mon(hoy())]);
+function inicio(){const c=get('curso');if(c&&!c.del)return{ini:c.ini,fijo:true};
+  const p=all('mat').flatMap(m=>Object.keys(m.done)).sort()[0];return p?{ini:mon(p)}:null}
+function progreso(){
+  const c=inicio();if(!c)return null;
+  const H=hoy(),esta=mon(H),hw=wd(H),mats=all('mat'),sems=new Map(),de=new Map();
+  for(let l=mon(c.ini),n=0;l<=esta;l=add(l,7)){const w=[0,1,2,3,4,5,6].filter(i=>{const x=add(l,i);return x>=c.ini&&!vac(x)});
+    if(w.some(i=>i<5))n++;sems.set(l,{l,w,n:w.some(i=>i<5)?n:0,plan:0,hecho:[]})}
+  for(const m of mats){
+    const tope=x=>m.lec.length?Math.min(x,total(m)):x,cuenta=w=>w.filter(i=>m.d.includes(i)).length;let ac=0,ayer=0,hasta=0;
+    for(const q of sems.values()){const n=cuenta(q.w);q.plan+=tope(ac+n)-tope(ac);
+      if(q.l===esta){ayer=tope(ac+cuenta(q.w.filter(i=>i<hw)));hasta=tope(ac+cuenta(q.w.filter(i=>i<=hw)))}ac+=n}
+    if(m.lec.length){const p=Math.min(m.pos,total(m));de.set(m.id,{toca:ayer,dif:p<ayer?p-ayer:p>hasta?p-hasta:0})}
+    for(const[x,q]of Object.entries(m.done)){const l=mon(x);if(!sems.has(l))sems.set(l,{l,w:[],n:0,plan:0,hecho:[]});sems.get(l).hecho.push({s:x,x:q,m})}}
+  return{...c,de,sems:[...sems.values()].sort((a,b)=>b.l.localeCompare(a.l)),actual:sems.get(esta)}}
+const corta=x=>D(x).getDate()+' '+MES[D(x).getMonth()].slice(0,3),lecs=n=>n+(n===1?' lección':' lecciones');
+function ritmo(p,m){
+  const r=p?.de.get(m.id);if(!r||p.ini>hoy())return'';
+  if(m.pos>=total(m))return'<p class="rt">Plan terminado</p>';
+  if(!r.dif)return'<p class="rt">Al día</p>';
+  if(r.dif>0)return`<p class="rt">${lecs(r.dif)} por delante</p>`;
+  return`<p class="rt tras">${lecs(-r.dif)} por detrás</p><p class="m">Según el calendario, tocaría: ${r.toca>=total(m)?'haber terminado el plan':esc(lec(m,r.toca).t)}</p>`}
+function resumen(p){
+  const cab='<section><div class="hd"><h2><img class="ic" src="img/icono.webp" alt="">Nuestro progreso</h2>';
+  if(!p)return cab+btn('curso','Poner la fecha de inicio','t')+'</div><p class="em">Di qué día empezasteis el curso y aquí verás por dónde deberíais ir y lo que habéis hecho cada semana.</p></section>';
+  const v=[...p.de.values()],tras=v.filter(r=>r.dif<0).length,del=v.filter(r=>r.dif>0).length,igual=v.length-tras-del,mt=n=>n+(n===1?' materia':' materias');
+  const est=p.ini>hoy()?`<p style="padding-top:12px">El curso empieza el ${fd(p.ini)}.</p>`:`<p class="r" style="padding-top:12px">${p.actual.n?`Según el calendario, vais por la <b>semana ${p.actual.n}</b> del curso.`:'Esta semana no hay clase.'}</p><p>${[igual&&mt(igual)+' al día',tras&&mt(tras)+' por detrás',del&&mt(del)+' por delante'].filter(Boolean).join(' · ')}</p>`;
+  return cab+btn('curso','Cambiar el inicio','t')+`</div>${est}<p class="m">${p.ini>hoy()?'':p.fijo?'El curso empezó el '+fd(p.ini)+'.':'Contando desde la primera lección marcada. Si empezasteis otro día, cámbialo.'} Las vacaciones apuntadas en la Agenda no cuentan.</p></section>`}
+function semanas(p){
+  const q=p?.sems||[];
+  return`<section><div class="hd"><h2><img class="ic" src="img/icono.webp" alt="">Semana a semana</h2></div>${q.map(z=>{const n=z.hecho.length,ab=abiertas.has(z.l),id='sm-'+z.l;
+    const h=z.hecho.sort((a,b)=>a.s.localeCompare(b.s)||a.m.b-b.m.b);
+    return`<div class="sm"><button class="smb" id="${id}" data-a="semana" data-i="${z.l}" aria-expanded="${ab}"><b>${z.n?'Semana '+z.n:z.plan||n?'Semana sin numerar':'Vacaciones'}</b><span class="m">${corta(z.l)} – ${corta(add(z.l,6))}</span><span>${z.plan?`${n} de ${lecs(z.plan)}`:n?lecs(n):'Sin clase'}</span></button>${z.plan?`<div class="bar"><i style="width:${Math.min(100,n/z.plan*100)}%"></i></div>`:''}${ab?h.map(({s,x,m})=>`<div class="ev" style="grid-template-columns:86px minmax(0,1fr)"><span class="m">${cap(DIA[wd(s)].slice(0,3))} ${D(s).getDate()}</span><div>${esc(m.n)}: ${esc(x.t||lec(m,x.i).t)}${x.nota?`<p class="m">${esc(x.nota)}</p>`:''}</div></div>`).join('')||'<p class="em">Sin lecciones marcadas.</p>':''}</div>`}).join('')||'<p class="em">Cuando marques lecciones, aparecerán aquí semana a semana, con tus notas de narración.</p>'}</section>`}
+// Lunes en que habría empezado el curso para estar hoy en la semana w
+function inicioDe(w){let l=mon(hoy());for(let n=0,k=0;k<150;k++,l=add(l,-7)){if([0,1,2,3,4].some(i=>!vac(add(l,i))))n++;if(n>=w)break}return l}
 function filaL(m){const i=idx(m,date),l=lec(m,i),ok=m.done[date];
   return `<div class="it ${ok?'ok':''}"><input type="checkbox" class="ck" id="c-${esc(m.id)}" data-a="lec" data-i="${esc(m.id)}" ${ok?'checked':''} aria-label="Hecho: ${esc(m.n)}"><div class="b"><h3>${esc(m.n)}</h3><p class="r">${esc(l.t)}</p><p class="m">${esc([l.l||m.libro,l.s].filter(Boolean).join(' · '))}</p>${l.a?`<p>${esc(l.a)}</p>`:''}${m.peq?`<p class="pq"><b>Con los pequeños:</b> ${esc(m.peq)}</p>`:''}${ok?`<input class="note" id="n-${esc(m.id)}" data-c="nota" data-i="${esc(m.id)}" value="${esc(ok.nota)}" placeholder="¿Qué ha narrado? (opcional)" aria-label="Nota de ${esc(m.n)}">`:''}</div><span class="min">${m.min} min</span></div>`}
 const tareas=s=>all('task').filter(t=>t.d.includes(wd(s)));
@@ -125,12 +162,13 @@ hoy(){
   let nx=date;for(let k=0;k<60&&(k===0||!lecc(nx).length);k++)nx=add(nx,1);
   const est=ls.length?BLOQUES.map((b,i)=>{const x=ls.filter(m=>m.b===i);return x.length?`<section><div class="hd"><h2>${VI[i]}${b}</h2><span>${x.reduce((a,m)=>a+ +m.min,0)} min</span></div>${x.map(filaL).join('')}</section>`:''}).join('')+(date<hoy()&&n<ls.length?'<p class="m">Lo que quedó sin marcar no se pierde: es la siguiente lectura de esa materia.</p>':'')
    :`<section><div class="hd"><h2>${v?esc(v.n):'Día sin lecciones'}</h2></div><img class="rest" src="img/descanso.webp" width="1400" height="930" alt="La familia de conejos merienda junto al río"><p class="em">Descanso, juego y aire libre. La próxima mañana de estudio es el ${fd(nx)}.</p>${btn('go','Preparar el '+fd(nx),'p',`data-s="${nx}"`)}</section>`;
-  return `<div class="g"><div>${est}</div><div class="side"><section><div class="hd"><h2><img class="vi" src="img/vi-citas.webp" alt="">Citas</h2>${btn('newE','Añadir','t')}</div>${es.map(filaE).join('')||'<p class="em">Nada apuntado.</p>'}</section><section><div class="hd"><h2><img class="vi" src="img/vi-comida.webp" alt="">Comida</h2></div><div class="food"><b>Comida</b><span>${esc(mm.p[w*2]||'Sin decidir')}</span><b>Cena</b><span>${esc(mm.p[w*2+1]||'Sin decidir')}</span></div></section><section><div class="hd"><h2><img class="vi" src="img/vi-limpieza.webp" alt="">Limpieza</h2></div>${ts.map(t=>filaT(t,date)).join('')||'<p class="em">Hoy no toca nada.</p>'}</section></div></div>`},
+  const pa=mon(date)===mon(hoy())&&progreso()?.actual;
+  return `<div class="g"><div>${pa&&pa.plan?`<p class="sh">${pa.n?'Semana '+pa.n+' del curso':'Esta semana'}: ${pa.hecho.length} de ${lecs(pa.plan)} ${btn('verP','Ver el progreso','t')}</p>`:''}${est}</div><div class="side"><section><div class="hd"><h2><img class="vi" src="img/vi-citas.webp" alt="">Citas</h2>${btn('newE','Añadir','t')}</div>${es.map(filaE).join('')||'<p class="em">Nada apuntado.</p>'}</section><section><div class="hd"><h2><img class="vi" src="img/vi-comida.webp" alt="">Comida</h2></div><div class="food"><b>Comida</b><span>${esc(mm.p[w*2]||'Sin decidir')}</span><b>Cena</b><span>${esc(mm.p[w*2+1]||'Sin decidir')}</span></div></section><section><div class="hd"><h2><img class="vi" src="img/vi-limpieza.webp" alt="">Limpieza</h2></div>${ts.map(t=>filaT(t,date)).join('')||'<p class="em">Hoy no toca nada.</p>'}</section></div></div>`},
 estudios(){
   $('ti').textContent='Estudios';$('sub').textContent='Plan de ejemplo: edita las materias o añade las tuyas.';
-  const di=all('mat').flatMap(m=>Object.entries(m.done).map(([s,x])=>({s,x,m}))).sort((a,b)=>b.s.localeCompare(a.s)).slice(0,30);
-  return BLOQUES.map((b,i)=>`<section><div class="hd"><h2>${VI[i]}${b}</h2></div><div class="mats">${all('mat').filter(m=>m.b===i).map(m=>{const l=lec(m,m.pos),t=total(m);return `<div class="mat"><div class="row" style="justify-content:space-between"><h3>${esc(m.n)}</h3>${btn('edM','Editar','t',`data-i="${esc(m.id)}" aria-label="Editar ${esc(m.n)}"`)}</div><p class="m">${m.d.map(x=>cap(DIA[x].slice(0,3))).join(', ')} · ${m.min} min</p><p>Siguiente: ${esc(l.t)}</p><p class="m">${t?`${Math.min(m.pos,t)} de ${t} lecciones`:`${m.pos} lecciones hechas`}</p>${t?`<div class="bar"><i style="width:${Math.min(100,m.pos/t*100)}%"></i></div>`:''}</div>`}).join('')}</div></section>`).join('')+
-  `<section><div class="hd"><h2><img class="ic" src="img/icono.webp" alt="">Diario de lecciones</h2></div>${di.map(({s,x,m})=>`<div class="ev" style="grid-template-columns:110px minmax(0,1fr)"><span class="m">${D(s).getDate()} ${MES[D(s).getMonth()].slice(0,3)}</span><div>${esc(m.n)}: ${esc(x.t||lec(m,x.i).t)}${x.nota?`<p class="m">${esc(x.nota)}</p>`:''}</div></div>`).join('')||'<p class="em">Cuando marques lecciones, aparecerán aquí con tus notas de narración.</p>'}</section>`},
+  const pr=progreso();
+  return resumen(pr)+BLOQUES.map((b,i)=>`<section><div class="hd"><h2>${VI[i]}${b}</h2></div><div class="mats">${all('mat').filter(m=>m.b===i).map(m=>{const l=lec(m,m.pos),t=total(m);return `<div class="mat"><div class="row" style="justify-content:space-between"><h3>${esc(m.n)}</h3>${btn('edM','Editar','t',`data-i="${esc(m.id)}" aria-label="Editar ${esc(m.n)}"`)}</div><p class="m">${m.d.map(x=>cap(DIA[x].slice(0,3))).join(', ')} · ${m.min} min</p><p>Siguiente: ${esc(l.t)}</p>${ritmo(pr,m)}<p class="m">${t?`${Math.min(m.pos,t)} de ${t} lecciones`:`${m.pos} lecciones hechas`}</p>${t?`<div class="bar"><i style="width:${Math.min(100,m.pos/t*100)}%"></i></div>`:''}</div>`}).join('')}</div></section>`).join('')+
+  semanas(pr)},
 casa(){
   const w=mon(date),mm=menu(w),bs=all('buy').sort((a,b)=>!!a.ok-!!b.ok);
   $('ti').textContent='Casa';$('sub').textContent='Semana del '+sem();
@@ -160,7 +198,8 @@ const F={
 mat:m=>({h:m.n?'Editar materia':'Nueva materia',f:[{id:'n',l:'Materia',v:m.n,q:1},{id:'libro',l:'Libro o material',v:m.libro},{id:'b',l:'Bloque',t:'sel',o:BLOQUES.map((b,i)=>[i,b]),v:m.b},{id:'min',l:'Minutos',t:'number',v:m.min},dias(m.d),{id:'lec',l:'Lecturas',s:'Una por línea, por ejemplo: Capítulo 3, págs. 12 a 16. Puedes añadir | actividad | libro y páginas. Vacío = sin lista de lecturas.',t:'area',v:m.lec.join('\n')},{id:'rep',l:'Lecciones que dedicas a cada línea',t:'number',v:m.rep},{id:'pos',l:'Próxima lección',s:'Cámbialo si ya vais avanzados.',t:'number',v:m.pos+1},{id:'act',l:'Actividades que se van alternando',s:'Una por línea.',t:'area',v:m.act.join('\n')},{id:'peq',l:'Con los pequeños',v:m.peq}]}),
 task:t=>({h:t.n?'Editar tarea':'Nueva tarea',f:[{id:'n',l:'Tarea',v:t.n,q:1},{id:'who',l:'Quién',v:t.who},dias(t.d)]}),
 ev:e=>({h:e.n?'Editar cita':'Nueva cita',f:[{id:'n',l:'Qué',v:e.n,q:1},{id:'tipo',l:'Tipo',s:'En los días de «Vacaciones» no aparecen lecciones.',t:'sel',o:['Extraescolar','Reunión','Cita','Vacaciones'].map(x=>[x,x]),v:e.tipo},{id:'date',l:'Fecha',s:'Si se repite, el primer día.',t:'date',v:e.date,q:1},{id:'hora',l:'Hora',t:'time',v:e.hora},{id:'sem',l:'Se repite',t:'sel',o:[['','No'],['1','Cada semana']],v:e.sem?'1':''},{id:'hasta',l:'Hasta (opcional)',s:'Último día, si se repite o son vacaciones.',t:'date',v:e.hasta},{id:'who',l:'Quién va',v:e.who},{id:'lugar',l:'Lugar',v:e.lugar}]}),
-week:()=>({h:'Semana del curso',f:[{id:'w',l:'¿En qué semana vais? (1 a 36)',s:'Coloca todas las materias en esa semana. El diario de lo hecho no se borra.',t:'number',v:1}]})};
+curso:c=>({h:'Inicio del curso',f:[{id:'ini',l:'¿Qué día empezasteis el curso?',s:'Desde ese día se calcula por dónde deberíais ir. No cambia lo que ya habéis hecho.',t:'date',v:c.ini,q:1}]}),
+week:()=>({h:'Semana del curso',f:[{id:'w',l:'¿En qué semana vais? (1 a 36)',s:'Coloca todas las materias y el calendario en esa semana. Lo que ya habéis marcado no se borra.',t:'number',v:1}]})};
 const NEW={mat:()=>({k:'mat',n:'',b:1,d:[0],min:15,libro:'',lec:[],rep:1,pos:0,act:['Narración oral.'],peq:'',done:{}}),task:()=>({k:'task',n:'',who:'Todos',d:[wd(date)],done:{}}),ev:s=>({k:'ev',n:'',tipo:'Extraescolar',date:s||date,hora:'',hasta:'',who:'',lugar:''}),week:()=>({k:'week'})};
 function abrir(k,x,vals){
   dl={k,x};const f=F[k](x);
@@ -175,7 +214,9 @@ document.addEventListener('submit',e=>{e.preventDefault();
   if(e.target.id==='fp'){guardaPerfil();return}
   if(e.target.id==='fb'){const a=$('buy').value.split(',').map(s=>s.trim()).filter(Boolean);if(a.length&&a.every(n=>save({id:uid(),k:'buy',n}))){$('buy').value='';render(true);$('buy').focus()}return}
   const v=vals(),{k,x}=dl,d=DIA.map((_,i)=>i).filter(i=>v['f-d'+i]),lin=s=>s.split('\n').map(t=>t.trim()).filter(Boolean),num=(s,m=1)=>Math.max(m,Math.round(+s)||m);
-  if(k==='week'){const w=Math.min(36,num(v['f-w'])),old=all('mat');if(!old.every(m=>save({...m,pos:(w-1)*m.d.length})))return;$('dlg').close();toast(`Todo colocado en la semana ${w}.`,()=>old.forEach(save));return}
+  if(k==='curso'){if(save({id:'curso',k:'curso',ini:v['f-ini']}))$('dlg').close();return}
+  if(k==='week'){const w=Math.min(36,num(v['f-w'])),old=all('mat');if(!old.every(m=>save({...m,pos:(w-1)*m.d.length})))return;
+    const c=get('curso')||{id:'curso',k:'curso',del:true};save({id:'curso',k:'curso',ini:inicioDe(w)});$('dlg').close();toast(`Todo colocado en la semana ${w}.`,()=>{old.forEach(save);save(c)});return}
   const o={...x,id:x.id||uid()};delete o.ej;
   if(k==='mat'){
     // el diario conserva el título de lo ya hecho aunque cambien las lecturas
@@ -199,6 +240,9 @@ async subir(){$('dlg').close();try{const o=JSON.parse(localStorage.getItem(LOCAL
 copia(){dlgCopia('Copia de datos',`<p style="margin-top:14px">${db.nube?'Tus datos ya se guardan en tu cuenta. Puedes descargar una copia por seguridad.':'Descarga una copia para no perder tus datos o para llevarlos a otro dispositivo. Allí, abre la app y carga el archivo.'}</p><label for="fc">Cargar una copia<small>Sustituye lo guardado ${donde()}. Antes te pediré que lo confirmes.</small><input type="file" id="fc" data-c="copia" accept=".json,application/json"></label>`,btn('bajaCopia','Descargar copia','p')+btn('close','Cerrar'))},
 bajaCopia(){const u=URL.createObjectURL(new Blob([JSON.stringify({app:'hogar-y-escuela',version:1,fecha:hoy(),datos:Object.values(db.todo())})],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='hogar-y-escuela-'+hoy()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);$('dlg').close();toast('Copia preparada. Búscala en tus descargas.')},
 async ponCopia(){const antes=db.todo(),c=copia;copia=null;$('dlg').close();try{await db.pon(c.o);toast('Copia cargada.',()=>Promise.resolve(db.pon(antes)).catch(()=>toast('No se ha podido deshacer.')))}catch{toast('No se ha podido cargar la copia. Tus datos siguen como estaban.')}render(true)},
+curso(){abrir('curso',{ini:inicio()?.ini||mon(hoy())})},
+semana(b){const l=b.dataset.i;abiertas.has(l)?abiertas.delete(l):abiertas.add(l);render(true)},
+verP(){view='estudios';history.replaceState(null,'','#estudios');render(true);scrollTo(0,0)},
 nav(b){view=b.dataset.i;history.replaceState(null,'','#'+view);render(true);scrollTo(0,0)},
 prev(){date=add(date,view==='hoy'?-1:-7);render(true)},next(){date=add(date,view==='hoy'?1:7);render(true)},today(){date=hoy();render(true)},
 go(b){date=b.dataset.s;render(true);scrollTo(0,0)},

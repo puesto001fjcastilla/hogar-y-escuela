@@ -10,7 +10,7 @@ service cloud.firestore {
       allow read, delete: if esSuyo();
       allow create, update: if esSuyo()
         && request.resource.data.id == item
-        && request.resource.data.k in ['mat', 'task', 'ev', 'buy', 'menu'];
+        && request.resource.data.k in ['mat', 'task', 'ev', 'buy', 'menu', 'curso'];
     }
   }
 }
