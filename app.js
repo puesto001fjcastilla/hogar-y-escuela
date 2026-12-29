@@ -118,7 +118,7 @@ let copia=null;
 function dlgCopia(h,cuerpo,botones){dl=null;$('dlg').innerHTML=`<h2 id="dt">${h}</h2>${cuerpo}<div class="row">${botones}</div>`;if(!$('dlg').open)$('dlg').showModal()}
 async function abreCopia(f){
   if(!f)return;
-  try{if(f.size>3e8)throw Error('tamaño');copia=leeCopia(await f.text())}catch{copia=null;toast('Ese archivo no es una copia válida de Hogar y escuela. No se ha cambiado nada.');$('dlg').close();return}
+  try{if(f.size>3e8)throw Error('tamaño');copia=leeCopia(await f.text())}catch(e){copia=null;toast((e instanceof SyntaxError?'Ese archivo no es un .json o está incompleto.':e.message==='tamaño'?'Ese archivo es demasiado grande.':'Ese .json no tiene el formato de Hogar y escuela.')+' No se ha cambiado nada.');$('dlg').close();return}
   dlgCopia('Cargar esta copia',`<p style="margin-top:14px">${copia.fecha?'Es la copia del '+fd(copia.fecha)+' de '+copia.fecha.slice(0,4)+'. ':''}Sustituirá todo lo que hay guardado ${donde()}.</p>`,btn('ponCopia','Sustituir y cargar','p')+btn('close','Cancelar'))}
 
 /* estudios */
@@ -221,7 +221,7 @@ function render(force){
   if(typing&&!force){dirty=true;return}dirty=false;const f=a?.id;
   const ar=view==='peques'?'hoy':view;document.body.classList.toggle('nin',view==='peques'&&!puerta);document.body.classList.toggle('mur',!!puerta);
   $('v').innerHTML=puerta?V.muro():V[view]();pintaFotos($('v'));if($('art').alt!==ART[ar]){$('art').alt=ART[ar];$('art').src='img/cabecera-'+ar+'.webp'}
-  $('ctl').innerHTML=puerta?'':view==='peques'?btn('salN','Salir de esta vista'):view==='estudios'?btn('newM','Añadir materia')+btn('ia','Añadir con IA')+btn('ninos','Niños')+btn('week','Cambiar la semana del curso'):btn('prev','Anterior')+btn('today','Hoy')+btn('next','Siguiente')+(view==='hoy'?btn('verN','Vista para niños'):'');
+  $('ctl').innerHTML=puerta?'':view==='peques'?btn('salN','Salir de esta vista'):view==='estudios'?btn('newM','Añadir materia')+btn('ia','Añadir con IA')+(window.claude?.use?'':btn('importa','Importar un archivo'))+btn('ninos','Niños')+btn('week','Cambiar la semana del curso'):btn('prev','Anterior')+btn('today','Hoy')+btn('next','Siguiente')+(view==='hoy'?btn('verN','Vista para niños'):'');
   $('nav').innerHTML=Object.entries(VISTAS).map(([k,t])=>`<button data-a="nav" data-i="${k}" id="nav-${k}" ${k===view?'aria-current="page"':''}>${t}</button>`).join('');
   if(f&&!$('dlg').open)$(f)?.focus({preventScroll:true})}
 $('v').addEventListener('focusout',()=>setTimeout(()=>dirty&&render(),0));
@@ -386,7 +386,9 @@ async salir(){if(Object.values(pend).some(Boolean)){toast('Espera un momento: a�
   try{await NUBE.salir()}catch{toast('No he podido cerrar la sesión. Revisa la conexión.');return}marca(false);location.reload()},
 async subir(){$('dlg').close();try{const o=JSON.parse(localStorage.getItem(LOCAL));for(const i of Object.values(o).flatMap(x=>x.k==='mat'?idsFotos(x):[])){const d=await fotosLocal.lee(i);if(d)await db.fotos.pon(i,d)}
   await db.pon({...o,...db.todo()});localStorage.removeItem(LOCAL);await fotosLocal.vacia().catch(()=>{});toast('Tus datos ya están en tu cuenta.')}catch{toast('No se han podido pasar. Siguen guardados en este navegador.')}},
-copia(){dlgCopia('Copia de datos',`<p style="margin-top:14px">${db.nube?'Tus datos ya se guardan en tu cuenta. Puedes descargar una copia por seguridad.':'Descarga una copia para no perder tus datos o para llevarlos a otro dispositivo. Allí, abre la app y carga el archivo.'}</p><label for="fc">Cargar una copia<small>Sustituye lo guardado ${donde()}. Antes te pediré que lo confirmes.</small><input type="file" id="fc" data-c="copia" accept=".json,application/json"></label>`,btn('bajaCopia','Descargar copia','p')+btn('close','Cerrar'))},
+importa(){if(mode!=='db'||!db?.pon){toast(puerta?'Para importar, activa primero tu cuenta.':'Espera un momento: aún estoy conectando.');return}
+  dlgCopia('Importar un archivo',`<p style="margin-top:14px">Elige el archivo .json con tus materias o una copia descargada de esta app. Sustituye todo lo guardado ${donde()}: también tareas, citas, menú y compra. Antes te pediré que lo confirmes.</p><label for="fc">Archivo<input type="file" id="fc" data-c="copia"></label>`,btn('close','Cancelar'))},
+copia(){dlgCopia('Copia de datos',`<p style="margin-top:14px">${db.nube?'Tus datos ya se guardan en tu cuenta. Puedes descargar una copia por seguridad.':'Descarga una copia para no perder tus datos o para llevarlos a otro dispositivo. Allí, abre la app y carga el archivo.'}</p><label for="fc">Cargar una copia<small>Sustituye lo guardado ${donde()}. Antes te pediré que lo confirmes.</small><input type="file" id="fc" data-c="copia"></label>`,btn('bajaCopia','Descargar copia','p')+btn('close','Cerrar'))},
 async bajaCopia(){
   const datos=Object.values(db.todo()),ids=[...new Set(all('mat').flatMap(idsFotos))],fs={};let mal=0;$('dlg').close();if(ids.length)toast('Preparando la copia con las fotos…');
   for(const i of ids)try{fs[i]=await traeFoto(i)}catch{mal++}
