@@ -17,7 +17,7 @@ let mode='load',db=null;
 const get=id=>store.get(id)||def.get(id);
 const all=k=>[...new Map([...def,...store]).values()].filter(x=>x.k===k&&!x.del);
 const msg={load:'Conectando con el servidor…',db:'Todo guardado en el servidor',saving:'Guardando en el servidor…',err:'Sin conexión con el servidor. Puedes consultar, pero no se guardará nada. Abre la app con tu cuenta de Claude iniciada y pulsa «Reintentar».'};
-function setMode(m){mode=m;pinta(m)}
+function setMode(m){mode=m;pinta(m);$('cp').hidden=!(m==='db'&&db?.pon)}
 function pinta(m){const e=$('st');e.textContent=msg[m];e.className=m;if(m==='err'){const b=document.createElement('button');b.textContent='Reintentar';b.onclick=()=>location.reload();e.append(' ',b)}}
 function save(x){
   if(mode!=='db'){toast(mode==='load'?'Espera un momento: aún estoy conectando con el servidor.':'No se ha guardado: ahora mismo no es posible guardar.');return false}
@@ -29,9 +29,9 @@ function save(x){
 const LOCAL='hogar-escuela-local';
 function dbLocal(){
   const lee=()=>JSON.parse(localStorage.getItem(LOCAL)||'{}'),escribe=o=>localStorage.setItem(LOCAL,JSON.stringify(o));
-  escribe(lee());
-  return{doc:p=>({set:async x=>{const o=lee();o[p.replace('items/','')]=x;escribe(o)}}),
-    collection:()=>({onSnapshot(ok){const emite=()=>ok({docs:Object.entries(lee()).map(([id,x])=>({id,data:()=>x})),metadata:{}});emite();addEventListener('storage',e=>{if(e.key===LOCAL||e.key===null)emite()})}})}}
+  escribe(lee());let avisa=()=>{};
+  return{todo:lee,pon(o){escribe(o);avisa()},doc:p=>({set:async x=>{const o=lee();o[p.replace('items/','')]=x;escribe(o)}}),
+    collection:()=>({onSnapshot(ok){const emite=()=>ok({docs:Object.entries(lee()).map(([id,x])=>({id,data:()=>x})),metadata:{}});avisa=emite;emite();addEventListener('storage',e=>{if(e.key===LOCAL||e.key===null)emite()})}})}}
 async function boot(){
   const enClaude=!!window.claude?.use;
   if(!enClaude)Object.assign(msg,{db:'Todo guardado en este navegador',saving:'Guardando…',err:'Este navegador no permite guardar datos. Prueba fuera del modo privado y pulsa «Reintentar».'});
@@ -47,6 +47,27 @@ async function mudar(){
   let v;try{v=JSON.parse(localStorage.getItem('hogar-escuela')||'null')}catch{return}
   if(!Array.isArray(v))return;
   try{for(const x of v)if(x?.id&&x.k&&!store.has(x.id))await db.doc('items/'+x.id).set(x);localStorage.removeItem('hogar-escuela')}catch{toast('Hay datos antiguos de este navegador que no he podido subir. Lo intentaré la próxima vez.')}}
+
+/* copia de datos: solo fuera de Claude. Un archivo ajeno se revisa campo a campo antes de usarlo. */
+const FECHA=/^\d{4}-\d\d-\d\d$/,txt=v=>typeof v==='string'?v:'',ent=(v,m,x=9999)=>Math.min(x,Math.max(m,Math.round(+v)||m)),lista=v=>Array.isArray(v)?v.filter(t=>typeof t==='string'):[];
+const diasOk=v=>Array.isArray(v)?DIA.map((_,i)=>i).filter(i=>v.includes(i)):[],hechos=(v,f)=>Object.fromEntries(Object.entries(v&&typeof v==='object'?v:{}).filter(([k])=>FECHA.test(k)).map(([k,q])=>[k,f(q)]));
+const LIMPIA={
+mat:x=>({n:txt(x.n),libro:txt(x.libro),b:ent(x.b,0,BLOQUES.length-1),d:diasOk(x.d),min:ent(x.min,1),lec:lista(x.lec),rep:ent(x.rep,1),pos:ent(x.pos,0),act:lista(x.act).length?lista(x.act):['Narración oral.'],peq:txt(x.peq),...(x.fijo?{fijo:txt(x.fijo)}:{}),done:hechos(x.done,q=>({i:ent(q?.i,0),t:txt(q?.t),nota:txt(q?.nota)}))}),
+task:x=>({n:txt(x.n),who:txt(x.who),d:diasOk(x.d),done:hechos(x.done,()=>1)}),
+ev:x=>FECHA.test(x.date)?{n:txt(x.n),tipo:txt(x.tipo),date:x.date,hora:txt(x.hora),hasta:FECHA.test(x.hasta)?x.hasta:'',who:txt(x.who),lugar:txt(x.lugar),sem:!!x.sem}:null,
+buy:x=>({n:txt(x.n),ok:!!x.ok}),
+menu:x=>({p:Array.from({length:14},(_,i)=>txt(x.p?.[i]))})};
+function leeCopia(t){
+  const c=JSON.parse(t);if(c?.app!=='hogar-y-escuela'||!Array.isArray(c.datos))throw Error('formato');
+  const o={};for(const x of c.datos){if(!x||!/^[\w-]{1,80}$/.test(x.id)||x.id==='__proto__'||!Object.hasOwn(LIMPIA,x.k))throw Error('formato');
+    const y=x.del?{del:true}:LIMPIA[x.k](x);if(!y)throw Error('formato');o[x.id]={id:x.id,k:x.k,...y}}
+  return{o,fecha:FECHA.test(c.fecha)?c.fecha:''}}
+let copia=null;
+function dlgCopia(h,cuerpo,botones){dl=null;$('dlg').innerHTML=`<h2 id="dt">${h}</h2>${cuerpo}<div class="row">${botones}</div>`;if(!$('dlg').open)$('dlg').showModal()}
+async function abreCopia(f){
+  if(!f)return;
+  try{if(f.size>2e7)throw Error('tamaño');copia=leeCopia(await f.text())}catch{copia=null;toast('Ese archivo no es una copia válida de Hogar y escuela. No se ha cambiado nada.');$('dlg').close();return}
+  dlgCopia('Cargar esta copia',`<p style="margin-top:14px">${copia.fecha?'Es la copia del '+fd(copia.fecha)+' de '+copia.fecha.slice(0,4)+'. ':''}Sustituirá todo lo que hay guardado en este dispositivo.</p>`,btn('ponCopia','Sustituir y cargar','p')+btn('close','Cancelar'))}
 
 /* estudios */
 const evs=s=>all('ev').filter(e=>e.tipo==='Vacaciones'?e.date<=s&&s<=(e.hasta||e.date):e.sem?wd(e.date)===wd(s)&&e.date<=s&&(!e.hasta||s<=e.hasta):e.date===s).sort((a,b)=>(a.hora||'').localeCompare(b.hora||''));
@@ -121,7 +142,7 @@ function abrir(k,x,vals){
   if(vals)for(const[i,v]of Object.entries(vals)){const e=$(i);if(e)e.type==='checkbox'?e.checked=v:e.value=v}
   if(!$('dlg').open)$('dlg').showModal()}
 const vals=()=>Object.fromEntries([...$('dlg').querySelectorAll('input,select,textarea')].map(e=>[e.id,e.type==='checkbox'?e.checked:e.value]));
-$('dlg').addEventListener('close',()=>{dl=null;$('dlg').innerHTML='';render()});
+$('dlg').addEventListener('close',()=>{if($('dlg').open)return;dl=null;$('dlg').innerHTML='';render()});
 document.addEventListener('submit',e=>{e.preventDefault();
   if(e.target.id==='fb'){const a=$('buy').value.split(',').map(s=>s.trim()).filter(Boolean);if(a.length&&a.every(n=>save({id:uid(),k:'buy',n}))){$('buy').value='';render(true);$('buy').focus()}return}
   const v=vals(),{k,x}=dl,d=DIA.map((_,i)=>i).filter(i=>v['f-d'+i]),lin=s=>s.split('\n').map(t=>t.trim()).filter(Boolean),num=(s,m=1)=>Math.max(m,Math.round(+s)||m);
@@ -136,6 +157,9 @@ document.addEventListener('submit',e=>{e.preventDefault();
   if(save(o))$('dlg').close()});
 
 const A={
+copia(){dlgCopia('Copia de datos','<p style="margin-top:14px">Descarga una copia para no perder tus datos o para llevarlos a otro dispositivo. Allí, abre la app y carga el archivo.</p><label for="fc">Cargar una copia<small>Sustituye lo guardado en este dispositivo. Antes te pediré que lo confirmes.</small><input type="file" id="fc" data-c="copia" accept=".json,application/json"></label>',btn('bajaCopia','Descargar copia','p')+btn('close','Cerrar'))},
+bajaCopia(){const u=URL.createObjectURL(new Blob([JSON.stringify({app:'hogar-y-escuela',version:1,fecha:hoy(),datos:Object.values(db.todo())})],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='hogar-y-escuela-'+hoy()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);$('dlg').close();toast('Copia preparada. Búscala en tus descargas.')},
+ponCopia(){const antes=db.todo(),c=copia;copia=null;$('dlg').close();try{db.pon(c.o);toast('Copia cargada.',()=>db.pon(antes))}catch{toast('No se ha podido cargar la copia. Tus datos siguen como estaban.')}render(true)},
 nav(b){view=b.dataset.i;history.replaceState(null,'','#'+view);render(true);scrollTo(0,0)},
 prev(){date=add(date,view==='hoy'?-1:-7);render(true)},next(){date=add(date,view==='hoy'?1:7);render(true)},today(){date=hoy();render(true)},
 go(b){date=b.dataset.s;render(true);scrollTo(0,0)},
@@ -152,6 +176,7 @@ newM(){abrir('mat',NEW.mat())},newT(){abrir('task',NEW.task())},newE(b){abrir('e
 close(){$('dlg').close()},del(){borrar(dl.x);$('dlg').close()}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b)});
 document.addEventListener('change',e=>{const c=e.target.dataset?.c;
+  if(c==='copia')abreCopia(e.target.files[0]);
   if(c==='menu'){const m=menu(mon(date)),p=[...m.p];p[e.target.dataset.i]=e.target.value;save({id:m.id,k:'menu',p})}
   if(c==='nota'){const m=get(e.target.dataset.i);save({...m,done:{...m.done,[date]:{...m.done[date],nota:e.target.value}}})}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&hoy()!==last){if(date===last)date=hoy();last=hoy();render()}});

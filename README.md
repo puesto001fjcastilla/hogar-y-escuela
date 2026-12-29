@@ -17,6 +17,8 @@ No hay que instalar nada ni crear una cuenta.
 
 Los datos se guardan en el navegador de cada persona. No se envían a ningún servidor ni se comparten entre dispositivos, y se pierden si se borran los datos del navegador.
 
+Con **Copia de datos**, al final de cada sección, se descarga un archivo con todo lo guardado y se carga en otro dispositivo. Cargar una copia sustituye lo que hubiera en ese dispositivo.
+
 Publicada como artefacto de Claude con la capacidad `db`, la app guarda en la base de datos de ese artefacto.
 
 ## Poner tu propio plan
