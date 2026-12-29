@@ -164,7 +164,7 @@ hoy(){
   const est=ls.length?BLOQUES.map((b,i)=>{const x=ls.filter(m=>m.b===i);return x.length?`<section><div class="hd"><h2>${VI[i]}${b}</h2><span>${x.reduce((a,m)=>a+ +m.min,0)} min</span></div>${x.map(filaL).join('')}</section>`:''}).join('')+(date<hoy()&&n<ls.length?'<p class="m">Lo que quedó sin marcar no se pierde: es la siguiente lectura de esa materia.</p>':'')
    :`<section><div class="hd"><h2>${v?esc(v.n):'Día sin lecciones'}</h2></div><img class="rest" src="img/descanso.webp" width="1400" height="930" alt="La familia de conejos merienda junto al río"><p class="em">Descanso, juego y aire libre. La próxima mañana de estudio es el ${fd(nx)}.</p>${btn('go','Preparar el '+fd(nx),'p',`data-s="${nx}"`)}</section>`;
   const pa=mon(date)===mon(hoy())&&progreso()?.actual;
-  return `<div class="g"><div>${pa&&pa.plan?`<p class="sh">${pa.n?'Semana '+pa.n+' del curso':'Esta semana'}: ${pa.hecho.length} de ${lecs(pa.plan)} ${btn('verP','Ver el progreso','t')}</p>`:''}${est}</div><div class="side"><section><div class="hd"><h2><img class="vi" src="img/vi-citas.webp" alt="">Citas</h2>${btn('newE','Añadir','t')}</div>${es.map(filaE).join('')||'<p class="em">Nada apuntado.</p>'}</section><section><div class="hd"><h2><img class="vi" src="img/vi-comida.webp" alt="">Comida</h2></div><div class="food"><b>Comida</b><span>${esc(mm.p[w*2]||'Sin decidir')}</span><b>Cena</b><span>${esc(mm.p[w*2+1]||'Sin decidir')}</span></div></section><section><div class="hd"><h2><img class="vi" src="img/vi-limpieza.webp" alt="">Limpieza</h2></div>${ts.map(t=>filaT(t,date)).join('')||'<p class="em">Hoy no toca nada.</p>'}</section></div></div>`},
+  return `<div class="g"><div>${pa&&pa.plan?`<p class="sh">${pa.n?'Semana '+pa.n+' del curso':'Esta semana'}: ${pa.hecho.length} de ${lecs(pa.plan)} ${btn('verP','Ver el progreso','t')}</p>`:''}${est}${date===hoy()?`<p class="vd">${esc(verso()[0])} <span class="m">${esc(verso()[1])}</span></p>`:''}</div><div class="side"><section><div class="hd"><h2><img class="vi" src="img/vi-citas.webp" alt="">Citas</h2>${btn('newE','Añadir','t')}</div>${es.map(filaE).join('')||'<p class="em">Nada apuntado.</p>'}</section><section><div class="hd"><h2><img class="vi" src="img/vi-comida.webp" alt="">Comida</h2></div><div class="food"><b>Comida</b><span>${esc(mm.p[w*2]||'Sin decidir')}</span><b>Cena</b><span>${esc(mm.p[w*2+1]||'Sin decidir')}</span></div></section><section><div class="hd"><h2><img class="vi" src="img/vi-limpieza.webp" alt="">Limpieza</h2></div>${ts.map(t=>filaT(t,date)).join('')||'<p class="em">Hoy no toca nada.</p>'}</section></div></div>`},
 estudios(){
   $('ti').textContent='Estudios';$('sub').textContent='Plan de ejemplo: edita las materias o añade las tuyas.';
   const pr=progreso();
@@ -190,6 +190,13 @@ function render(force){
   if(f&&!$('dlg').open)$(f)?.focus({preventScroll:true})}
 $('v').addEventListener('focusout',()=>setTimeout(()=>dirty&&render(),0));
 
+/* versículo del día: al abrir la app, una vez por apertura y día */
+const verso=()=>{const[a,b,c]=hoy().split('-');return VERSOS[Date.UTC(a,b-1,c)/864e5%VERSOS.length]};
+function bienvenida(){
+  try{if(sessionStorage.getItem('hogar-escuela-verso')===hoy())return;sessionStorage.setItem('hogar-escuela-verso',hoy())}catch{}
+  const[t,r]=verso();$('vs').innerHTML=`<img src="img/cabecera-hoy.webp" alt=""><blockquote id="vs-t">${esc(t)}</blockquote><p class="m">${esc(r)}</p><button class="p" data-a="empezar">Empezar</button>`;
+  if(!$('vs').open)$('vs').showModal()}
+$('vs').addEventListener('click',e=>{if(e.target===$('vs'))$('vs').close()});
 let tt;function toast(t,undo){const e=$('toast');e.textContent=t;if(undo){const b=document.createElement('button');b.textContent='Deshacer';b.onclick=()=>{undo();e.hidden=true;render(true)};e.append(b)}e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,7000)}
 function borrar(x){if(save({id:x.id,k:x.k,del:true}))toast('Eliminado.',()=>save(x))}
 
@@ -228,6 +235,7 @@ document.addEventListener('submit',e=>{e.preventDefault();
   if(save(o))$('dlg').close()});
 
 const A={
+empezar(){$('vs').close()},
 entrar(){dlgCopia('Entrar con mi usuario','<form id="fe"><label for="fe-c">Correo<input id="fe-c" type="email" autocomplete="username" required></label><label for="fe-p">Contraseña<input id="fe-p" type="password" autocomplete="current-password" required></label><p id="fe-e" role="status" style="margin-top:12px;color:var(--red)"></p><div class="row"><button class="p">Entrar</button><button type="button" data-a="close">Cancelar</button></div><button type="button" class="t" data-a="olvido">Crear o recuperar mi contraseña</button></form>','');$('fe-c').focus()},
 perfil(){dlgCopia('Mi perfil',`<form id="fp"><label for="fp-n">Mi nombre<input id="fp-n" maxlength="40" autocomplete="nickname" required value="${esc(user.nombre)}"></label><fieldset><legend>Mi logo</legend><div class="lg">${Object.entries(LOGOS).map(([k,t])=>`<label><input type="radio" name="logo" value="${k}" ${k===logo()?'checked':''} aria-label="${t}"><img src="img/av-${k}.webp" alt=""></label>`).join('')}</div></fieldset><p class="m" style="margin-top:12px">Entras con ${esc(user.correo)}</p><p id="fp-e" role="status" style="margin-top:8px;color:var(--red)"></p><div class="row"><button class="p">Guardar</button><button type="button" data-a="close">Cancelar</button></div></form>`,'');$('fp-n').focus()},
 async actualiza(){if(Object.values(pend).some(Boolean)){toast('Espera un momento: aún se están guardando cambios.');return}
@@ -263,7 +271,7 @@ document.addEventListener('change',e=>{const c=e.target.dataset?.c;
   if(c==='copia')abreCopia(e.target.files[0]);
   if(c==='menu'){const m=menu(mon(date)),p=[...m.p];p[e.target.dataset.i]=e.target.value;save({id:m.id,k:'menu',p})}
   if(c==='nota'){const m=get(e.target.dataset.i);save({...m,done:{...m.done,[date]:{...m.done[date],nota:e.target.value}}})}});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&hoy()!==last){if(date===last)date=hoy();last=hoy();render()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&hoy()!==last){if(date===last)date=hoy();last=hoy();render();bienvenida()}});
 // Aviso de versión nueva: se mira cada minuto y al volver a la app. Nunca recarga sin que se pulse el botón.
 const VERSION=document.querySelector('meta[name=version]')?.content;let vista='';
 async function miraVersion(){
@@ -274,7 +282,7 @@ async function miraVersion(){
 setInterval(miraVersion,60000);document.addEventListener('visibilitychange',miraVersion);addEventListener('online',miraVersion);miraVersion();
 const ruta=()=>{const h=location.hash.slice(1);if(VISTAS[h])view=h};
 addEventListener('hashchange',()=>{ruta();render(true)});
-function start(s){ruta();if(s?.view){view=s.view;date=s.date}setMode('load');render(true);if(s?.dl)abrir(s.dl.k,s.dl.x,s.vals);boot()}
+function start(s){ruta();if(s?.view){view=s.view;date=s.date}setMode('load');render(true);if(s?.dl)abrir(s.dl.k,s.dl.x,s.vals);else if(!s)bienvenida();boot()}
 const hot=window.claude?.hot;hot?.snapshot(()=>({view,date,dl,vals:dl?vals():null}));
 hot?.ready?hot.ready(start):start(hot?.data);
 }
