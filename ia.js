@@ -49,10 +49,10 @@ function lee(t,nBloques){
   return{mats,avisos:l(o.avisos,20,300)}}
 
 // Las fotos se reducen aquí mismo; al volver a dibujarlas se pierden los datos ocultos, como el lugar.
-async function foto(f){
+async function foto(f,lado=1800,cal=.85){
   let i;try{i=await createImageBitmap(f)}catch{throw falla('No puedo abrir la imagen «'+f.name+'». Prueba con una foto JPG o PNG.')}
-  const e=Math.min(1,1800/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(i.width*e));c.height=Math.max(1,Math.round(i.height*e));
-  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);i.close();return c.toDataURL('image/jpeg',.85)}
+  const e=Math.min(1,lado/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(i.width*e));c.height=Math.max(1,Math.round(i.height*e));
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);i.close();return c.toDataURL('image/jpeg',cal)}
 
 async function pide({texto,fotos,modelo,bloques,signal}){
   if(!llave)throw falla('Conecta primero tu cuenta de IA.');
@@ -70,4 +70,4 @@ async function pide({texto,fotos,modelo,bloques,signal}){
   const o=j.choices?.[0];
   if(o?.finish_reason==='length')throw falla('La respuesta se ha cortado por ser muy larga. Mete menos materias a la vez.');
   return lee(o?.message?.content,bloques.length)}
-return{MODELOS,INSTR,conectar,vuelta,pide,lee,conectada:()=>!!llave,desconectar(){llave=''}}})();
+return{foto,MODELOS,INSTR,conectar,vuelta,pide,lee,conectada:()=>!!llave,desconectar(){llave=''}}})();

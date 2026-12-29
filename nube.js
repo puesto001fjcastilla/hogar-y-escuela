@@ -24,14 +24,25 @@ return{
     if(x)u.onAuthStateChanged(auth,y=>{if(y?.uid!==x.uid)avisa()});
     // El nombre y el logo van en la propia cuenta: se piden al servidor por si se cambiaron en otro dispositivo.
     if(x)await Promise.race([u.reload(x).catch(()=>{}),new Promise(r=>setTimeout(r,3000))]);
-    return x&&{uid:x.uid,correo:x.email,nombre:x.displayName||'',logo:/\/av-([a-z]+)\.webp$/.exec(x.photoURL||'')?.[1]||''}},
+    return x&&{clave:x.providerData.some(p=>p.providerId==='password'),uid:x.uid,correo:x.email,nombre:x.displayName||'',logo:/\/av-([a-z]+)\.webp$/.exec(x.photoURL||'')?.[1]||''}},
   async perfil(nombre,logo){const{u,auth}=await abre();await u.updateProfile(auth.currentUser,{displayName:nombre,photoURL:'https://puesto001fjcastilla.github.io/hogar-y-escuela/img/av-'+logo+'.webp'})},
   async entrar(correo,clave){const{u,auth}=await abre();await u.signInWithEmailAndPassword(auth,correo,clave)},
+  // Se carga antes de pulsar el botón: si no, algunos navegadores bloquean la ventana de Google.
+  prepara(){abre().catch(()=>{})},
+  async google(){const{u,auth}=await abre(),g=new u.GoogleAuthProvider();g.setCustomParameters({prompt:'select_account'});await u.signInWithPopup(auth,g)},
+  // Pide confirmar la identidad, borra primero los datos y al final el usuario.
+  async borrar(uid,clave){
+    const{u,f,auth,fs}=await abre(),x=auth.currentUser;
+    if(x.providerData.some(p=>p.providerId==='password'))await u.reauthenticateWithCredential(x,u.EmailAuthProvider.credential(x.email,clave));else await u.reauthenticateWithPopup(x,new u.GoogleAuthProvider());
+    for(const[c,n]of[['fotos',10],['items',300]])for(;;){const s=await f.getDocsFromServer(f.query(f.collection(fs,'users',uid,c),f.limit(n)));if(s.empty)break;const b=f.writeBatch(fs);s.docs.forEach(d=>b.delete(d.ref));await b.commit()}
+    await u.deleteUser(x);try{await f.terminate(fs);await f.clearIndexedDbPersistence(fs)}catch{/* otra pestaña abierta la está usando */}},
   async olvido(correo){const{u,auth}=await abre();await u.sendPasswordResetEmail(auth,correo)},
   async salir(){const{u,f,auth,fs}=await abre();await u.signOut(auth);try{await f.terminate(fs);await f.clearIndexedDbPersistence(fs)}catch{/* otra pestaña abierta la está usando */}},
   // Misma forma que la base de datos de Claude, dentro de la carpeta de cada usuario.
   async db(uid){const{f,fs}=await abre(),col=f.collection(fs,'users',uid,'items');let ult={};
+    const foto=i=>f.doc(fs,'users',uid,'fotos',i);
     return{nube:true,todo:()=>ult,
+      fotos:{pon:(i,d)=>f.setDoc(foto(i),{d}),lee:async i=>(await f.getDoc(foto(i))).data()?.d,quita:i=>f.deleteDoc(foto(i))},
       async pon(o){const ops=[...Object.keys(ult).filter(i=>!o[i]).map(i=>b=>b.delete(f.doc(col,i))),...Object.entries(o).map(([i,x])=>b=>b.set(f.doc(col,i),x))];
         for(let i=0;i<ops.length;i+=400){const b=f.writeBatch(fs);ops.slice(i,i+400).forEach(g=>g(b));await b.commit()}},
       doc:p=>({set:x=>f.setDoc(f.doc(col,p.replace('items/','')),x)}),

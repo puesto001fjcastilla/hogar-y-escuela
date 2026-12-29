@@ -2,23 +2,23 @@
 
 Planificador familiar en español para educar en casa y organizar el hogar, con aspecto de cuento ilustrado.
 
-- **Hoy:** lecciones del día por bloques, citas, comidas y limpieza.
-- **Estudios:** materias, por dónde vais y por dónde tocaría ir, y lo hecho semana a semana.
-- **Casa:** menú semanal, lista de la compra y reparto de tareas.
-- **Agenda:** extraescolares, reuniones, citas y vacaciones.
+- **Hoy:** lecciones del día por bloques, con notas y fotos, citas, comidas y limpieza. Tiene una vista sencilla para los niños.
+- **Estudios:** materias, por dónde vais y por dónde tocaría ir, y lo hecho semana a semana. Cada niño puede tener sus materias. Incluye biblioteca, informe para imprimir y ayuda para ponerse al día.
+- **Casa:** menú semanal, que puede pasar sus ingredientes a la lista de la compra, y reparto de tareas.
+- **Agenda:** extraescolares, reuniones, citas y vacaciones, con descarga para el calendario del móvil.
 
 ## Usar la app
 
 **https://puesto001fjcastilla.github.io/hogar-y-escuela/**
 
-No hay que instalar nada.
+No hay que instalar nada, aunque se puede añadir al móvil o al ordenador como una app. Una vez abierta, permite consultar sin conexión.
 
 ## Guardado de datos
 
-- **Con usuario:** los datos se guardan en Firebase y aparecen al día en todos los dispositivos donde se entre con ese usuario. Los usuarios los crea quien administra el proyecto.
+- **Con usuario:** los datos se guardan en Firebase y aparecen al día en todos los dispositivos donde se entre con ese usuario. Los usuarios los crea quien administra el proyecto; después pueden entrar con contraseña o con la cuenta de Google del mismo correo.
 - **Sin usuario:** los datos se quedan en el navegador y se pierden si se borran sus datos.
 
-Con **Copia de datos**, al final de cada sección, se descarga un archivo con todo lo guardado y se puede volver a cargar.
+Con **Copia de datos**, al final de cada sección, se descarga un archivo con todo lo guardado y se puede volver a cargar. En **Privacidad** se explica qué se guarda y se puede borrar todo, incluida la cuenta.
 
 La configuración de Firebase de `nube.js` es pública por diseño. Lo que protege los datos son las reglas de `firestore.rules`: cada usuario solo accede a los suyos.
 

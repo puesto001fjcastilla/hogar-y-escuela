@@ -2,11 +2,12 @@
 <html lang="es"><head><meta charset="utf-8">
 <title>Hogar y escuela</title>
 <meta name="claude:search" content="Planificador familiar en español para educar en casa al estilo Charlotte Mason y organizar el hogar. Cada día muestra las lecciones por bloques con lectura, actividad y adaptación para los pequeños, y también limpieza, menú, compra y agenda. Se marca lo hecho y las lecturas avanzan solas. Cada lección indica libro y páginas. Aspecto de cuento ilustrado antiguo: papel crema, acuarela y una coneja que lee a sus tres crías. Agenda homeschool, currículo de Año 1, organizador doméstico.">
-<meta name="version" content="20261229171942">
+<meta name="version" content="20261229175352">
 <meta name="color-scheme" content="only light">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="img/icono.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gentium+Book+Plus:ital,wght@0,400;0,700;1,400&family=IM+Fell+English:ital@0;1&display=swap">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="img/icono-192.png"><meta name="theme-color" content="#f3e5cb">
+<link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Gentium+Book+Plus:ital,wght@0,400;0,700;1,400&family=IM+Fell+English:ital@0;1&display=swap">
 <style>
 :root{color-scheme:only light;--bg:#fcf5e8;--ink:#4a372a;--mut:#735d4b;--line:#d8c5a6;--leaf:#5c7350;--soft:#f6e6dd;--sun:#d9a441;--red:#9c4f52;--blue:#5d7686;--btn:#fffaf0;--w1:14px 9px 16px 8px/9px 15px 8px 14px;--w2:9px 16px 8px 15px/14px 8px 15px 9px}
 *{box-sizing:border-box;min-width:0}
@@ -91,12 +92,23 @@ summary{cursor:pointer;color:var(--red);padding:6px 0}
 .pf picture{flex:none;display:flex}.lg{max-height:min(400px,44vh);overflow:auto;padding:12px 8px;gap:18px 20px;grid-template-columns:repeat(auto-fill,minmax(82px,1fr))}.lg[hidden]{display:none}.lg input{z-index:1}
 @media(max-width:640px){.lg{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}}
 .pl{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 0 4px}.pl button[aria-pressed=true]{background:#a65f5e;border-color:#8a4b4a;color:#fffaf0;font-weight:700}
+.qs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}.qs button{display:inline-flex;align-items:center;gap:8px}.qs picture{display:flex}.qs img{width:34px;height:34px;border-radius:30%;background:#e8ecdb}.qs button[aria-pressed=true]{background:#a65f5e;border-color:#8a4b4a;color:#fffaf0;font-weight:700}
+.dq{display:inline-block;width:fit-content;background:#dfe6ea;color:#3f5563;border-radius:var(--w1);padding:1px 9px;font-size:15px}
+.fs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}.fs button{padding:3px}.fs img{display:block;width:74px;height:74px;object-fit:cover;border-radius:8px}.fb{position:relative;display:inline-flex;align-items:center;min-height:44px;padding:6px 14px;border:1.5px dashed #c9b08c;border-radius:var(--w1);cursor:pointer}.fb input{position:absolute;inset:0;opacity:0;cursor:pointer}.fb:focus-within{outline:3px solid var(--sun);outline-offset:2px}.fg{display:block;max-width:100%;max-height:62vh;margin:14px auto 0;border-radius:10px}
+dialog .mv{display:flex;gap:10px;align-items:center;font-weight:400}.mv input{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--leaf)}
+.avi{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;background:#e6ebd3;color:#3d5033;border-radius:var(--w2);padding:10px 16px;margin-bottom:22px}
+#cp{padding-top:10px}#cp[hidden]{display:none}
+.pk label{display:grid;grid-template-columns:60px minmax(0,1fr);gap:16px;align-items:center;padding:18px 6px;border-bottom:1px dashed #cdb694;cursor:pointer}.pk .ck{width:52px;height:52px;margin:0}.pk b{display:block;font:400 30px/1.15 "IM Fell English",Georgia,serif;color:#5a4030}.pk label>span>span{font-size:21px}.pk .ok>span{opacity:.6}
+.nin nav,.nin #cu,.nin #cp{display:none}
+#inf{padding-block:24px}.conI>*:not(#inf){display:none!important}#inf h1{margin-top:22px}.ir{display:grid;grid-template-columns:70px minmax(0,1fr);gap:10px;padding:7px 0;border-bottom:1px dashed #cdb694;break-inside:avoid}#inf h2{break-after:avoid}#inf .fs img{width:150px;height:150px}
+@media print{body{background:none;padding:0}nav,#cu,#cp,#ctl,#ba,#toast,.noimp{display:none!important}#inf{padding:0}}
 #upd{position:sticky;top:0;z-index:8;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 18px;padding:10px 16px;background:#e6ebd3;border-bottom:1.5px solid #8ba276;color:#3d5033}#upd[hidden]{display:none}
 #st.err{color:#7c2f33;font-size:16px;font-weight:700}#st.db::before{content:"✓ ";color:#5c7350}
 </style></head><body>
 <div id="upd" role="status" hidden><span id="upd-t"></span><div class="row"><button class="p" data-a="actualiza">Actualizar</button><button data-a="luego">Luego</button></div></div>
 <div class="w"><p id="cu" hidden></p></div><header><div class="w"><div class="tx"><h1 id="ti"></h1><p id="sub"></p><div class="row" id="ctl"></div></div><img class="art" id="art" src="img/cabecera-hoy.webp" alt=""></div></header>
-<div class="w"><div class="row" id="ba"><p id="st" role="status"></p></div><main id="v"></main><p id="cp" hidden><button data-a="copia">Copia de datos</button></p></div>
+<div class="w"><div class="row" id="ba"><p id="st" role="status"></p></div><main id="v"></main><div id="cp" class="row" hidden><button data-a="copia">Copia de datos</button><button data-a="priv">Privacidad</button><button id="ins" data-a="instala" hidden>Instalar la app</button></div></div>
 <nav aria-label="Secciones"><div class="w" id="nav"></div></nav>
+<div id="inf" hidden></div>
 <dialog id="vs" aria-labelledby="vs-t"></dialog><dialog id="dlg" aria-labelledby="dt"></dialog><div id="toast" role="status" hidden></div>
-<script src="curriculo.js?v=20261229171942"></script><script src="versiculos.js?v=20261229171942"></script><script src="ia.js?v=20261229171942"></script><script src="nube.js?v=20261229171942"></script><script src="app.js?v=20261229171942"></script></body></html>
+<script src="curriculo.js?v=20261229175352"></script><script src="versiculos.js?v=20261229175352"></script><script src="ia.js?v=20261229175352"></script><script src="nube.js?v=20261229175352"></script><script src="app.js?v=20261229175352"></script></body></html>
