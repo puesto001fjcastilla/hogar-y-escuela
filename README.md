@@ -24,6 +24,10 @@ La configuración de Firebase de `nube.js` es pública por diseño. Lo que prote
 
 Publicada como artefacto de Claude con la capacidad `db`, la app guarda en la base de datos de ese artefacto.
 
+## Añadir materias con IA
+
+Cada persona usa su propia IA: conecta su cuenta de [OpenRouter](https://openrouter.ai) o copia y pega con su ChatGPT, Claude u otra. La app no lleva ninguna clave ni genera gastos a quien la publica. La llave de OpenRouter solo está en la memoria de la página y caduca.
+
 ## Publicar cambios
 
 Antes de subir una versión, ejecuta `node nueva-version.js "Qué hay de nuevo"`. Quien tenga la app abierta verá, en un minuto más o menos, un aviso con esa frase y un botón para actualizar.

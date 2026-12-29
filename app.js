@@ -36,18 +36,28 @@ function dbLocal(){
 const MARCA='hogar-escuela-sesion';let user=null;
 function marca(v){try{if(v===undefined)return localStorage.getItem(MARCA)==='1';v?localStorage.setItem(MARCA,'1'):localStorage.removeItem(MARCA)}catch{}return false}
 const donde=()=>db?.nube?'en tu cuenta':'en este dispositivo';
-const LOGOS={mama:'Mamá coneja',verde:'Conejito del chaleco verde',rosa:'Conejita del vestido rosa',amarillo:'Conejito de la bufanda amarilla',lector:'Conejito en el jardín',escoba:'Conejita con la escoba'};
-const logo=()=>Object.hasOwn(LOGOS,user?.logo||'')?user.logo:'mama';
+const LOGOS={mama:'Mamá coneja',verde:'Conejito del chaleco verde',rosa:'Conejita del vestido rosa',amarillo:'Conejito de la bufanda amarilla',lector:'Conejito en el jardín',escoba:'Conejita con la escoba',conejoazul:'Conejo de la chaqueta azul',oca:'Oca con sombrero',ardilla:'Ardilla con bellota',erizocofia:'Eriza con cofia',conejobufanda:'Conejo del abrigo amarillo',ratonfresa:'Ratón con una fresa',gatoazul:'Gatito de la chaqueta azul',tejon:'Tejón con chaleco',rana:'Rana con gabardina',conejorosa:'Conejita de orejas caídas',cerdito:'Cerdito con chaleco',buho:'Búho con gafas',cordero:'Corderito con lazo',zorro:'Zorro con gorra',topo:'Topo jardinero',conejoboina:'Conejo con boina',ratonmoras:'Ratona con moras',nutria:'Nutria con jersey',gatita:'Gatita con vestido',patito:'Patito con sombrero',erizo:'Erizo con chaleco',cobaya:'Cobaya con chaqueta',cervatillo:'Cervatillo con flores',liron:'Lirón dormilón',petirrojo:'Petirrojo con bufanda'};
+// Los que además tienen versión animada: mismo nombre acabado en «mov».
+const MUEVE=new Set(['erizocofia','conejobufanda','ratonfresa','conejorosa','cerdito','buho','cordero','zorro','topo','conejoboina','ratonmoras','nutria','gatita','patito','erizo','cobaya','cervatillo','liron','petirrojo']);
+const quieto=l=>l.replace(/mov$/,'');
+const logo=()=>{const l=user?.logo||'',q=quieto(l);return Object.hasOwn(LOGOS,q)&&(q===l||MUEVE.has(q))?l:'mama'};
+// Quien pide menos movimiento en su dispositivo ve la imagen quieta.
+const imgLogo=(l,x='loading="lazy"')=>`<picture>${l===quieto(l)?'':`<source media="(prefers-reduced-motion:no-preference)" srcset="img/av-${l}.webp">`}<img src="img/av-${quieto(l)}.webp" alt="" ${x}></picture>`;
 function pintaCuenta(){
   const e=$('cu');e.hidden=!!window.claude?.use||!window.NUBE;if(e.hidden)return;
-  e.innerHTML=marca()?`${user?`<button class="pf" data-a="perfil" aria-label="Cambiar mi nombre y mi logo"><img src="img/av-${logo()}.webp" alt=""><b>${esc(user.nombre||'Poner mi nombre')}</b></button>`:''}${btn('salir','Salir','t')}`:btn('entrar','Entrar con mi usuario')}
+  e.innerHTML=marca()?`${user?`<button class="pf" data-a="perfil" aria-label="Cambiar mi nombre y mi logo">${imgLogo(logo(),'')}<b>${esc(user.nombre||'Poner mi nombre')}</b></button>`:''}${btn('salir','Salir','t')}`:btn('entrar','Entrar con mi usuario')}
 const FALLO={'auth/invalid-credential':'El correo o la contraseña no son correctos.','auth/wrong-password':'El correo o la contraseña no son correctos.','auth/user-not-found':'El correo o la contraseña no son correctos.','auth/invalid-email':'Ese correo no está bien escrito.','auth/user-disabled':'Este usuario está desactivado.','auth/too-many-requests':'Demasiados intentos. Espera unos minutos.','auth/network-request-failed':'No hay conexión. Inténtalo de nuevo.'};
 const fallo=e=>FALLO[e?.code]||'No he podido conectar. Inténtalo dentro de un momento.';
 async function entra(){
   const b=$('fe').querySelector('button.p');b.disabled=true;$('fe-e').textContent='Entrando…';
   try{await NUBE.entrar($('fe-c').value.trim(),$('fe-p').value);marca(true);location.reload()}catch(e){if($('fe')){b.disabled=false;$('fe-e').textContent=fallo(e)}}}
+// Logo elegido en el formulario; de paso muestra el movimiento solo en ese.
+function eligeLogo(pinta){
+  const k=$('fp').querySelector('[name=logo]:checked').value,m=MUEVE.has(k),l=m&&$('fp-m').checked?k+'mov':k;
+  if(pinta){$('fp-m').disabled=!m;$('fp-mt').textContent=m?'Que se mueva':'Que se mueva (este animal no tiene movimiento)';$('fp').querySelectorAll('.lg label').forEach(e=>{const c=e.querySelector('input').value,n=c===k?l:c,p=e.querySelector('picture');if(p.dataset.l!==n){p.outerHTML=imgLogo(n);e.querySelector('picture').dataset.l=n}})}
+  return l}
 async function guardaPerfil(){
-  const b=$('fp').querySelector('button.p'),nombre=$('fp-n').value.trim(),l=$('fp').querySelector('[name=logo]:checked').value;
+  const b=$('fp').querySelector('button.p'),nombre=$('fp-n').value.trim(),l=eligeLogo();
   if(!nombre){$('fp-e').textContent='Escribe el nombre que quieres que aparezca.';$('fp-n').focus();return}
   b.disabled=true;$('fp-e').textContent='Guardando…';
   try{await NUBE.perfil(nombre,l);Object.assign(user,{nombre,logo:l});pintaCuenta();$('dlg').close();toast('Perfil guardado.')}catch(e){if($('fp')){b.disabled=false;$('fp-e').textContent=fallo(e)}}}
@@ -67,7 +77,7 @@ async function boot(){
   if(!db){clearTimeout(t);setMode('err');return}
   db.collection('items').onSnapshot(s=>{
     const seen=new Set();s.docs.forEach(d=>{const x=d.data();seen.add(d.id);if((db.nube||!pend[d.id])&&x&&x.k)store.set(d.id,{...x,id:d.id})});
-    if(!s.metadata?.fromCache){[...store.keys()].forEach(i=>{if(!seen.has(i)&&(db.nube||!pend[i]))store.delete(i)});clearTimeout(t);if(mode!=='db'){setMode('db');if(Object.values(pend).some(Boolean))pinta('saving');mudar();if(db.nube&&!s.docs.length)ofreceSubir()}}
+    if(!s.metadata?.fromCache){[...store.keys()].forEach(i=>{if(!seen.has(i)&&(db.nube||!pend[i]))store.delete(i)});clearTimeout(t);if(mode!=='db'){setMode('db');if(Object.values(pend).some(Boolean))pinta('saving');mudar();if(db.nube&&!s.docs.length)ofreceSubir();iaVuelta()}}
     render()},()=>{clearTimeout(t);setMode('err')})}
 // Lo que una versión anterior dejó en este navegador se sube una vez al servidor y se borra de aquí.
 async function mudar(){
@@ -185,10 +195,34 @@ function render(force){
   const a=document.activeElement,typing=a&&$('v').contains(a)&&a.matches('input:not(.ck)');
   if(typing&&!force){dirty=true;return}dirty=false;const f=a?.id;
   $('v').innerHTML=V[view]();if($('art').alt!==ART[view]){$('art').alt=ART[view];$('art').src='img/cabecera-'+view+'.webp'}
-  $('ctl').innerHTML=view==='estudios'?btn('newM','Añadir materia')+btn('week','Cambiar la semana del curso'):btn('prev','Anterior')+btn('today','Hoy')+btn('next','Siguiente');
+  $('ctl').innerHTML=view==='estudios'?btn('newM','Añadir materia')+btn('ia','Añadir con IA')+btn('week','Cambiar la semana del curso'):btn('prev','Anterior')+btn('today','Hoy')+btn('next','Siguiente');
   $('nav').innerHTML=Object.entries(VISTAS).map(([k,t])=>`<button data-a="nav" data-i="${k}" id="nav-${k}" ${k===view?'aria-current="page"':''}>${t}</button>`).join('');
   if(f&&!$('dlg').open)$(f)?.focus({preventScroll:true})}
 $('v').addEventListener('focusout',()=>setTimeout(()=>dirty&&render(),0));
+
+/* materias con IA: con la cuenta del usuario o copiando y pegando. Nada se añade sin revisarlo antes. */
+let iaCorta=null,iaRes=null;
+const iaErr=e=>{const x=$('ia-e');if(x)x.textContent=e?.claro||'No ha funcionado. Inténtalo de nuevo.'};
+const PRIVADO='<p class="m" style="margin-top:12px">No escribas nombres ni datos personales de los niños, ni los incluyas en las fotos.</p>';
+function iaInicio(){
+  dlgCopia('Añadir materias con IA',`<p style="margin-top:14px">Dile a la IA qué estudiáis o enséñale una foto del índice de un libro. Ella prepara las materias y tú las revisas antes de añadirlas.</p><p style="margin-top:12px"><b>Con tu cuenta de IA.</b> Conectas tu propia cuenta de OpenRouter, que tiene opciones gratis y de pago. El uso va a tu cuenta. La conexión dura como mucho una hora y se pierde al cerrar o recargar la app.</p><p style="margin-top:12px"><b>Con tu ChatGPT, Claude u otra.</b> Copias unas instrucciones, se las das a tu IA y pegas aquí su respuesta.</p><p id="ia-e" role="status" style="margin-top:12px;color:var(--red)"></p>`,btn('iaCon','Conectar mi cuenta de IA','p')+btn('iaPega','Copiar y pegar')+btn('close','Cancelar'))}
+function iaPide(){
+  dlgCopia('Añadir materias con IA',`<form id="fi"><label for="ia-t">¿Qué estudiáis?<small>Por ejemplo: Matemáticas de lunes a viernes, 20 minutos, vamos por la lección 14.</small><textarea id="ia-t" style="min-height:130px" maxlength="20000"></textarea></label><label for="ia-f">Fotos (opcional)<small>Índices o programaciones. Hasta 6.</small><input type="file" id="ia-f" accept="image/*" multiple></label><label for="ia-m">IA<select id="ia-m">${IA.MODELOS.map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select><small>Las dos últimas gastan saldo de tu cuenta de OpenRouter.</small></label>${PRIVADO}<p class="m">El texto y las fotos se envían a OpenRouter y a la IA elegida.</p><p id="ia-e" role="status" style="margin-top:8px;color:var(--red)"></p><div class="row"><button class="p">Preparar materias</button><button type="button" data-a="close">Cancelar</button></div></form>`,'');$('ia-t').focus()}
+async function iaEnvia(){
+  const texto=$('ia-t').value.trim(),fotos=[...$('ia-f').files],b=$('fi').querySelector('button.p');
+  if(!texto&&!fotos.length){iaErr({claro:'Escribe algo o añade una foto.'});return}
+  if(fotos.length>6){iaErr({claro:'Son demasiadas fotos: elige hasta 6.'});return}
+  b.disabled=true;$('ia-e').textContent='Preparando las materias… Puede tardar un minuto.';
+  const c=iaCorta=new AbortController(),t=setTimeout(()=>c.abort(),180000);
+  try{const r=await IA.pide({texto,fotos,modelo:$('ia-m').value,bloques:BLOQUES,signal:c.signal});if(iaCorta===c)iaRevisa(r)}
+  catch(e){if(iaCorta!==c)return;if(!IA.conectada()){iaInicio();iaErr(e);return}b.disabled=false;iaErr(c.signal.aborted?{claro:'La IA tarda demasiado. Prueba con menos cosas a la vez.'}:e)}
+  finally{clearTimeout(t);if(iaCorta===c)iaCorta=null}}
+const ejemplos=()=>BASE.map(m=>get(m.id)).filter(m=>!m.del&&m.id.startsWith('ej-'));
+function iaRevisa(r){
+  iaRes=r;const ya=new Set(all('mat').map(m=>m.n.toLowerCase())),ej=ejemplos();
+  dlgCopia('Revisa las materias',`<p style="margin-top:14px">La IA puede equivocarse: comprueba sobre todo los títulos y las páginas. Después podrás cambiar cualquier materia con «Editar».</p>${r.avisos.length?`<ul class="m" style="padding-left:20px">${r.avisos.map(a=>`<li>${esc(a)}</li>`).join('')}</ul>`:''}${r.mats.map((m,i)=>`<div class="it"><input type="checkbox" class="ck" id="ia-${i}" checked aria-label="Añadir ${esc(m.n)}"><div class="b"><h3>${esc(m.n)}</h3>${obra(m)?`<p>${esc(obra(m))}</p>`:''}<p class="m">${esc(BLOQUES[m.b])} · ${m.d.map(x=>cap(DIA[x].slice(0,3))).join(', ')||'sin días: ponlos en «Editar»'} · ${m.min} min</p>${ya.has(m.n.toLowerCase())?'<p class="rt tras">Ya tienes una materia con este nombre</p>':''}${m.lec.length?`<p class="m">Siguiente: ${esc(lec(m,m.pos).t)}</p><details><summary>${m.lec.length===1?'1 lectura':m.lec.length+' lecturas'}</summary><ol style="margin:6px 0;padding-left:26px">${m.lec.map(x=>`<li>${esc(x.replace(/\s*\|\s*/g,' · '))}</li>`).join('')}</ol></details>`:'<p class="m">Sin lista de lecturas</p>'}</div></div>`).join('')}${ej.length?`<label style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="ia-ej" style="width:22px;height:22px;min-height:0;flex:none">Quitar las ${ej.length} materias de ejemplo</label>`:''}`,btn('iaPon','Añadir a mis estudios','p')+btn('close','Cancelar'));$('dlg').scrollTop=0}
+async function iaVuelta(){
+  try{if(await IA.vuelta())iaPide()}catch(e){iaInicio();iaErr(e)}}
 
 /* versículo del día: al abrir la app, una vez por apertura y día */
 const verso=()=>{const[a,b,c]=hoy().split('-');return VERSOS[Date.UTC(a,b-1,c)/864e5%VERSOS.length]};
@@ -216,10 +250,11 @@ function abrir(k,x,vals){
   if(vals)for(const[i,v]of Object.entries(vals)){const e=$(i);if(e)e.type==='checkbox'?e.checked=v:e.value=v}
   if(!$('dlg').open)$('dlg').showModal()}
 const vals=()=>Object.fromEntries([...$('dlg').querySelectorAll('input,select,textarea')].map(e=>[e.id,e.type==='checkbox'?e.checked:e.value]));
-$('dlg').addEventListener('close',()=>{if($('dlg').open)return;dl=null;$('dlg').innerHTML='';render()});
+$('dlg').addEventListener('close',()=>{if($('dlg').open)return;dl=null;iaCorta?.abort();iaCorta=iaRes=null;$('dlg').innerHTML='';render()});
 document.addEventListener('submit',e=>{e.preventDefault();
   if(e.target.id==='fe'){entra();return}
   if(e.target.id==='fp'){guardaPerfil();return}
+  if(e.target.id==='fi'){iaEnvia();return}
   if(e.target.id==='fb'){const a=$('buy').value.split(',').map(s=>s.trim()).filter(Boolean);if(a.length&&a.every(n=>save({id:uid(),k:'buy',n}))){$('buy').value='';render(true);$('buy').focus()}return}
   const v=vals(),{k,x}=dl,d=DIA.map((_,i)=>i).filter(i=>v['f-d'+i]),lin=s=>s.split('\n').map(t=>t.trim()).filter(Boolean),num=(s,m=1)=>Math.max(m,Math.round(+s)||m);
   if(k==='curso'){if(save({id:'curso',k:'curso',ini:v['f-ini']}))$('dlg').close();return}
@@ -235,9 +270,19 @@ document.addEventListener('submit',e=>{e.preventDefault();
   if(save(o))$('dlg').close()});
 
 const A={
+ia(){IA.conectada()?iaPide():iaInicio()},
+async iaCon(b){if(Object.values(pend).some(Boolean)){iaErr({claro:'Espera un momento: aún se están guardando cambios.'});return}b.disabled=true;try{await IA.conectar()}catch(e){b.disabled=false;iaErr(e)}},
+iaPega(){dlgCopia('Con tu ChatGPT, Claude u otra IA',`<ol style="padding-left:22px"><li>Copia las instrucciones y pégalas en tu IA.</li><li>Añade allí lo que estudiáis o una foto del índice.</li><li>Copia su respuesta y pégala aquí.</li></ol><div class="row" style="margin-top:0">${btn('iaCopia','Copiar instrucciones')}</div><label for="ia-r">Respuesta de la IA<textarea id="ia-r" style="min-height:130px"></textarea></label>${PRIVADO}<p id="ia-e" role="status" style="margin-top:8px;color:var(--red)"></p>`,btn('iaLee','Revisar','p')+btn('close','Cancelar'))},
+async iaCopia(b){try{await navigator.clipboard.writeText(IA.INSTR(BLOQUES));b.textContent='Copiadas ✓'}catch{$('ia-r').value=IA.INSTR(BLOQUES);$('ia-r').select();iaErr({claro:'No he podido copiarlas. Están en el recuadro: cópialas y luego bórralas.'})}},
+iaLee(){try{iaRevisa(IA.lee($('ia-r').value,BLOQUES.length))}catch(e){iaErr(e)}},
+iaPon(){
+  const x=iaRes.mats.filter((_,i)=>$('ia-'+i).checked).map(m=>({...m,id:uid()})),ej=$('ia-ej')?.checked?ejemplos():[];
+  if(!x.length){toast('Marca al menos una materia.');return}
+  if(![...x,...ej.map(m=>({id:m.id,k:'mat',del:true}))].every(save))return;
+  $('dlg').close();toast(x.length===1?'1 materia añadida.':x.length+' materias añadidas.',()=>{x.forEach(m=>save({id:m.id,k:'mat',del:true}));ej.forEach(save)})},
 empezar(){$('vs').close()},
 entrar(){dlgCopia('Entrar con mi usuario','<form id="fe"><label for="fe-c">Correo<input id="fe-c" type="email" autocomplete="username" required></label><label for="fe-p">Contraseña<input id="fe-p" type="password" autocomplete="current-password" required></label><p id="fe-e" role="status" style="margin-top:12px;color:var(--red)"></p><div class="row"><button class="p">Entrar</button><button type="button" data-a="close">Cancelar</button></div><button type="button" class="t" data-a="olvido">Crear o recuperar mi contraseña</button></form>','');$('fe-c').focus()},
-perfil(){dlgCopia('Mi perfil',`<form id="fp"><label for="fp-n">Mi nombre<input id="fp-n" maxlength="40" autocomplete="nickname" required value="${esc(user.nombre)}"></label><fieldset><legend>Mi logo</legend><div class="lg">${Object.entries(LOGOS).map(([k,t])=>`<label><input type="radio" name="logo" value="${k}" ${k===logo()?'checked':''} aria-label="${t}"><img src="img/av-${k}.webp" alt=""></label>`).join('')}</div></fieldset><p class="m" style="margin-top:12px">Entras con ${esc(user.correo)}</p><p id="fp-e" role="status" style="margin-top:8px;color:var(--red)"></p><div class="row"><button class="p">Guardar</button><button type="button" data-a="close">Cancelar</button></div></form>`,'');$('fp-n').focus()},
+perfil(){dlgCopia('Mi perfil',`<form id="fp"><label for="fp-n">Mi nombre<input id="fp-n" maxlength="40" autocomplete="nickname" required value="${esc(user.nombre)}"></label><fieldset><legend>Mi logo</legend><div class="lg">${Object.entries(LOGOS).map(([k,t])=>`<label><input type="radio" name="logo" value="${k}" ${k===quieto(logo())?'checked':''} aria-label="${t}" data-c="logo">${imgLogo(k)}${MUEVE.has(k)?'<i aria-hidden="true">▶</i>':''}</label>`).join('')}</div></fieldset><label class="mv"><input type="checkbox" id="fp-m" data-c="logo" ${MUEVE.has(logo())?'':'checked'}><span id="fp-mt"></span></label><p class="m" style="margin-top:12px">Entras con ${esc(user.correo)}</p><p id="fp-e" role="status" style="margin-top:8px;color:var(--red)"></p><div class="row"><button class="p">Guardar</button><button type="button" data-a="close">Cancelar</button></div></form>`,'');eligeLogo(true);$('fp-n').focus();$('fp').querySelector('.lg :checked').scrollIntoView({block:'nearest'})},
 async actualiza(){if(Object.values(pend).some(Boolean)){toast('Espera un momento: aún se están guardando cambios.');return}
   try{await fetch(location.pathname,{cache:'reload'})}catch{}location.reload()},
 luego(){$('upd').hidden=true},
@@ -268,6 +313,7 @@ newM(){abrir('mat',NEW.mat())},newT(){abrir('task',NEW.task())},newE(b){abrir('e
 close(){$('dlg').close()},del(){borrar(dl.x);$('dlg').close()}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b)});
 document.addEventListener('change',e=>{const c=e.target.dataset?.c;
+  if(c==='logo')eligeLogo(true);
   if(c==='copia')abreCopia(e.target.files[0]);
   if(c==='menu'){const m=menu(mon(date)),p=[...m.p];p[e.target.dataset.i]=e.target.value;save({id:m.id,k:'menu',p})}
   if(c==='nota'){const m=get(e.target.dataset.i);save({...m,done:{...m.done,[date]:{...m.done[date],nota:e.target.value}}})}});
