@@ -1,0 +1,10 @@
+{
+  // Cloudflare: sirve la app y, en /api, el servidor de cobros. Ningún secreto va en este archivo.
+  "name": "hogar-y-escuela",
+  "main": "servidor/index.js",
+  "compatibility_date": "2026-06-01",
+  "keep_vars": true,
+  "vars": { "PROYECTO": "hogar-y-escuela" },
+  "assets": { "directory": "./", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,35 @@
+rules_version = '2';
+
+// Reglas para cuando el cobro esté encendido. Sustituyen a firestore.rules en la consola de Firebase.
+// Cada usuario ve, descarga y borra siempre lo suyo; para apuntar cosas necesita suscripción o código.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function esSuyo(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function tieneAcceso(uid) {
+      let a = get(/databases/$(database)/documents/accesos/$(uid)).data;
+      return a.get('pago', timestamp.value(0)) > request.time
+        || a.get('codigo', timestamp.value(0)) > request.time;
+    }
+    match /users/{uid}/items/{item} {
+      allow read, delete: if esSuyo(uid);
+      allow create, update: if esSuyo(uid)
+        && request.resource.data.id == item
+        && request.resource.data.k in ['mat', 'task', 'ev', 'buy', 'menu', 'curso', 'nino', 'libro', 'plato']
+        && tieneAcceso(uid);
+    }
+    match /users/{uid}/fotos/{foto} {
+      allow read, delete: if esSuyo(uid);
+      allow create, update: if esSuyo(uid)
+        && request.resource.data.keys().hasOnly(['d'])
+        && request.resource.data.d is string
+        && request.resource.data.d.size() <= 700000
+        && tieneAcceso(uid);
+    }
+    // Solo el servidor escribe los accesos y los códigos.
+    match /accesos/{uid} {
+      allow get: if esSuyo(uid);
+    }
+  }
+}

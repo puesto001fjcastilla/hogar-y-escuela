@@ -14,12 +14,20 @@ const ART={hoy:'Una coneja lee un libro a sus tres crías en el jardín',estudio
 /* datos: una ficha por elemento; las fichas guardadas sustituyen a la propuesta */
 const def=new Map([...BASE,...TAREAS].map(x=>[x.id,x])),store=new Map(),pend={},queue={};
 let mode='load',db=null;
+// Cobro: apagado mientras NUBE.COBRO sea false. puerta: '' abierta, 'fuera' sin usuario, 'cerrada' sin suscripción ni código.
+let puerta='',acceso=null,sabido=false,precio='',pagado=new URLSearchParams(location.search).get('pago')==='ok';
+const cobra=()=>!window.claude?.use&&!!window.NUBE?.COBRO,vale=a=>!!a&&Math.max(a.pago||0,a.codigo||0)>Date.now();
+function miraPuerta(pinta=true){
+  const p=!cobra()?'':!marca()?'fuera':sabido&&!vale(acceso)?'cerrada':'';if(p===puerta)return;
+  puerta=p;if(!pinta)return;render(true);
+  if(!p){if(pagado){pagado=false;history.replaceState(null,'',location.pathname+location.hash)}$('dlg').close();toast('Tu cuenta está activa. ¡Bienvenidos!');if(mode==='db'&&db?.nube&&!store.size)ofreceSubir()}}
 const get=id=>store.get(id)||def.get(id);
 const all=k=>[...new Map([...def,...store]).values()].filter(x=>x.k===k&&!x.del);
 const msg={load:'Conectando con el servidor…',db:'Todo guardado en el servidor',saving:'Guardando en el servidor…',err:'Sin conexión con el servidor. Puedes consultar, pero no se guardará nada. Abre la app con tu cuenta de Claude iniciada y pulsa «Reintentar».'};
 function setMode(m){mode=m;pinta(m);$('cp').hidden=!(m==='db'&&db?.pon);pintaCuenta()}
 function pinta(m){const e=$('st');e.textContent=msg[m];e.className=m;if(m==='err'){const b=document.createElement('button');b.textContent='Reintentar';b.onclick=()=>location.reload();e.append(' ',b)}}
 function save(x){
+  if(puerta){toast('Para apuntar cosas, activa primero tu cuenta.');return false}
   if(mode!=='db'){toast(mode==='load'?'Espera un momento: aún estoy conectando con el servidor.':'No se ha guardado: ahora mismo no es posible guardar.');return false}
   x=JSON.parse(JSON.stringify(x));const old=store.get(x.id);store.set(x.id,x);
   pend[x.id]=(pend[x.id]||0)+1;pinta('saving');
@@ -46,7 +54,7 @@ const imgLogo=(l,x='loading="lazy"')=>`<picture>${l===quieto(l)?'':`<source medi
 function pintaCuenta(){
   const e=$('cu');e.hidden=!!window.claude?.use||!window.NUBE;if(e.hidden)return;
   e.innerHTML=marca()?`${user?`<button class="pf" data-a="perfil" aria-label="Cambiar mi nombre y mi logo">${imgLogo(logo(),'')}<b>${esc(user.nombre||'Poner mi nombre')}</b></button>`:''}${btn('salir','Salir','t')}`:btn('entrar','Entrar con mi usuario')}
-const FALLO={'auth/invalid-credential':'El correo o la contraseña no son correctos.','auth/wrong-password':'El correo o la contraseña no son correctos.','auth/user-not-found':'El correo o la contraseña no son correctos.','auth/invalid-email':'Ese correo no está bien escrito.','auth/user-disabled':'Este usuario está desactivado.','auth/too-many-requests':'Demasiados intentos. Espera unos minutos.','auth/network-request-failed':'No hay conexión. Inténtalo de nuevo.','auth/admin-restricted-operation':'Esa cuenta de Google no está dada de alta. Pide que te den acceso con ese correo.','auth/popup-closed-by-user':'Se ha cerrado la ventana de Google sin terminar.','auth/cancelled-popup-request':'Se ha cerrado la ventana de Google sin terminar.','auth/popup-blocked':'El navegador ha bloqueado la ventana de Google. Permítela y vuelve a intentarlo.','auth/account-exists-with-different-credential':'Ese correo entra con contraseña. Úsala, o recupérala abajo.','auth/operation-not-allowed':'La entrada con Google aún no está activada.','auth/unauthorized-domain':'La entrada con Google aún no está activada en esta dirección.','auth/user-mismatch':'Esa no es la cuenta con la que has entrado.','auth/missing-password':'Escribe tu contraseña.'};
+const FALLO={'auth/invalid-credential':'El correo o la contraseña no son correctos.','auth/wrong-password':'El correo o la contraseña no son correctos.','auth/user-not-found':'El correo o la contraseña no son correctos.','auth/invalid-email':'Ese correo no está bien escrito.','auth/user-disabled':'Este usuario está desactivado.','auth/too-many-requests':'Demasiados intentos. Espera unos minutos.','auth/network-request-failed':'No hay conexión. Inténtalo de nuevo.','auth/admin-restricted-operation':'Esa cuenta de Google no está dada de alta. Pide que te den acceso con ese correo.','auth/popup-closed-by-user':'Se ha cerrado la ventana de Google sin terminar.','auth/cancelled-popup-request':'Se ha cerrado la ventana de Google sin terminar.','auth/popup-blocked':'El navegador ha bloqueado la ventana de Google. Permítela y vuelve a intentarlo.','auth/account-exists-with-different-credential':'Ese correo entra con contraseña. Úsala, o recupérala abajo.','auth/operation-not-allowed':'La entrada con Google aún no está activada.','auth/unauthorized-domain':'La entrada con Google aún no está activada en esta dirección.','auth/user-mismatch':'Esa no es la cuenta con la que has entrado.','auth/missing-password':'Escribe tu contraseña.','auth/email-already-in-use':'Ese correo ya tiene cuenta. Pulsa «Entrar».','auth/weak-password':'Elige una contraseña más larga, de 8 caracteres o más.','auth/password-does-not-meet-requirements':'Elige una contraseña más larga, de 8 caracteres o más.'};
 const fallo=e=>FALLO[e?.code]||'No he podido conectar. Inténtalo dentro de un momento.';
 async function entra(){
   const b=$('fe').querySelector('button.p');b.disabled=true;$('fe-e').textContent='Entrando…';
@@ -70,14 +78,14 @@ async function boot(){
   const t=setTimeout(()=>{if(mode==='load'&&navigator.onLine)$('st').textContent='Sigo conectando con el servidor. Puede tardar un minuto…'},10000);
   if(!enClaude&&marca()){
     Object.assign(msg,{load:'Conectando con tu cuenta…',db:'Todo guardado en tu cuenta',saving:'Guardando en tu cuenta…',err:'No he podido conectar con tu cuenta. Revisa la conexión y pulsa «Reintentar».'});pinta('load');
-    try{user=await NUBE.usuario(()=>location.reload());db=user&&await NUBE.db(user.uid)}catch{clearTimeout(t);setMode('err');return}
+    try{user=await NUBE.usuario(()=>location.reload());db=user&&await NUBE.db(user.uid);if(user&&cobra())NUBE.acceso(user.uid,(a,cache)=>{acceso=a;if(a||!cache)sabido=true;miraPuerta()})}catch{clearTimeout(t);setMode('err');return}
     if(!user){marca(false);clearTimeout(t);location.reload();return}
   }else try{db=enClaude?await claude.use('db'):dbLocal()}catch{db=null}
   if(!db){clearTimeout(t);setMode('err');return}
   db.collection('items').onSnapshot(s=>{
     if(s.metadata?.fromCache&&mode==='load'&&!navigator.onLine)$('st').textContent='Sin conexión. Puedes consultar lo último que se guardó aquí; para apuntar cosas hace falta conexión.';
     const seen=new Set();s.docs.forEach(d=>{const x=d.data();seen.add(d.id);if((db.nube||!pend[d.id])&&x&&x.k)store.set(d.id,{...x,id:d.id})});
-    if(!s.metadata?.fromCache){[...store.keys()].forEach(i=>{if(!seen.has(i)&&(db.nube||!pend[i]))store.delete(i)});clearTimeout(t);if(mode!=='db'){setMode('db');if(Object.values(pend).some(Boolean))pinta('saving');mudar();if(db.nube&&!s.docs.length)ofreceSubir();iaVuelta()}}
+    if(!s.metadata?.fromCache){[...store.keys()].forEach(i=>{if(!seen.has(i)&&(db.nube||!pend[i]))store.delete(i)});clearTimeout(t);if(mode!=='db'){setMode('db');if(Object.values(pend).some(Boolean))pinta('saving');if(!puerta)mudar();if(db.nube&&!s.docs.length&&!puerta&&(sabido||!cobra()))ofreceSubir();iaVuelta()}}
     render()},()=>{clearTimeout(t);setMode('err')})}
 // Lo que una versión anterior dejó en este navegador se sube una vez al servidor y se borra de aquí.
 async function mudar(){
@@ -172,6 +180,12 @@ const btn=(a,t,c='',x='')=>`<button data-a="${a}" class="${c}" ${x}>${t}</button
 const sem=()=>`${D(mon(date)).getDate()} de ${MES[D(mon(date)).getMonth()]} al ${D(add(mon(date),6)).getDate()} de ${MES[D(add(mon(date),6)).getMonth()]}`;
 
 const V={
+muro(){
+  const f=puerta==='fuera';
+  $('ti').textContent=f?'Hogar y escuela':pagado?'Confirmando el pago…':'Activa tu cuenta';
+  $('sub').textContent=f?'Vuestras lecciones, la casa y la agenda, en un solo lugar.':pagado?'Suele tardar unos segundos. La app se abrirá sola.':'Con tu suscripción o con un código.';
+  if(!precio)NUBE.api('GET','precio').then(p=>{precio=new Intl.NumberFormat('es',{style:'currency',currency:p.moneda}).format(p.centimos/100)+({month:' al mes',year:' al año'}[p.cada]||'');if($('pr'))$('pr').textContent=precio}).catch(()=>{});
+  return`<div class="muro"><section><h2>Suscripción</h2><p class="r"><b id="pr">${esc(precio)}</b></p><p>Se renueva sola y puedes cancelarla cuando quieras: seguirás teniendo acceso hasta el final de lo que ya has pagado.</p><p class="m">El pago se hace en la página segura de Stripe. La app no ve tu tarjeta.</p><div class="row">${f?btn('crear','Crear mi cuenta','p')+btn('entrar','Ya tengo cuenta'):btn('pagar','Suscribirme','p')+(acceso?.suscripcion?btn('gestionar','Mi suscripción anterior'):'')}</div></section><section><h2>Tengo un código</h2>${f?'<p>Crea tu cuenta o entra, y escríbelo después.</p>':`<form id="fk"><label for="fk-c">Código<input id="fk-c" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" required></label><button class="p">Usar el código</button></form>`}</section><p id="mu-e" role="status"></p>${f?'':'<p class="m">Lo que tuvieras guardado sigue en tu cuenta. Abajo puedes descargar una copia o borrarlo.</p>'}</div>`},
 hoy(){
   const ls=lecc(date),n=ls.filter(m=>m.done[date]).length,min=ls.reduce((a,m)=>a+ +m.min,0),mm=menu(mon(date)),w=wd(date),es=evs(date),ts=tareas(date),v=vac(date);
   $('ti').textContent=cap(fd(date));
@@ -205,9 +219,9 @@ agenda(){
 function render(force){
   const a=document.activeElement,typing=a&&$('v').contains(a)&&a.matches('input:not(.ck)');
   if(typing&&!force){dirty=true;return}dirty=false;const f=a?.id;
-  const ar=view==='peques'?'hoy':view;document.body.classList.toggle('nin',view==='peques');
-  $('v').innerHTML=V[view]();pintaFotos($('v'));if($('art').alt!==ART[ar]){$('art').alt=ART[ar];$('art').src='img/cabecera-'+ar+'.webp'}
-  $('ctl').innerHTML=view==='peques'?btn('salN','Salir de esta vista'):view==='estudios'?btn('newM','Añadir materia')+btn('ia','Añadir con IA')+btn('ninos','Niños')+btn('week','Cambiar la semana del curso'):btn('prev','Anterior')+btn('today','Hoy')+btn('next','Siguiente')+(view==='hoy'?btn('verN','Vista para niños'):'');
+  const ar=view==='peques'?'hoy':view;document.body.classList.toggle('nin',view==='peques'&&!puerta);document.body.classList.toggle('mur',!!puerta);
+  $('v').innerHTML=puerta?V.muro():V[view]();pintaFotos($('v'));if($('art').alt!==ART[ar]){$('art').alt=ART[ar];$('art').src='img/cabecera-'+ar+'.webp'}
+  $('ctl').innerHTML=puerta?'':view==='peques'?btn('salN','Salir de esta vista'):view==='estudios'?btn('newM','Añadir materia')+btn('ia','Añadir con IA')+btn('ninos','Niños')+btn('week','Cambiar la semana del curso'):btn('prev','Anterior')+btn('today','Hoy')+btn('next','Siguiente')+(view==='hoy'?btn('verN','Vista para niños'):'');
   $('nav').innerHTML=Object.entries(VISTAS).map(([k,t])=>`<button data-a="nav" data-i="${k}" id="nav-${k}" ${k===view?'aria-current="page"':''}>${t}</button>`).join('');
   if(f&&!$('dlg').open)$(f)?.focus({preventScroll:true})}
 $('v').addEventListener('focusout',()=>setTimeout(()=>dirty&&render(),0));
@@ -269,6 +283,9 @@ document.addEventListener('submit',e=>{e.preventDefault();
   if(e.target.id==='fp'){guardaPerfil();return}
   if(e.target.id==='fi'){iaEnvia();return}
   if(e.target.id==='fx'){borraTodo();return}
+  if(e.target.id==='fk'){usaCodigo();return}
+  if(e.target.id==='fc2'){creaCuenta();return}
+  if(e.target.id==='fg'){creaCodigo();return}
   if(e.target.id==='fn'){const i=e.target.dataset.i,n=$('fn-n').value.trim();if(!n){$('fn-n').focus();return}
     if(save({id:i||uid(),k:'nino',n,av:e.target.querySelector('[name=logo]:checked').value}))dlgNinos();return}
   if(e.target.id==='fr'){const a=$('fr-a').value,b=$('fr-b').value;if(a>b){toast('«Desde» no puede ser posterior a «Hasta».');return}informe(a,b,$('fr-q')?.value||'',$('fr-f').checked);return}
@@ -294,7 +311,27 @@ document.addEventListener('submit',e=>{e.preventDefault();
   if(k==='ev'){for(const c of['n','tipo','date','hora','hasta','who','lugar'])o[c]=v['f-'+c];o.sem=!!v['f-sem']&&o.tipo!=='Vacaciones';if(o.hasta&&o.hasta<o.date){toast('«Hasta» no puede ser anterior a la fecha.');$('f-hasta').focus();return}}
   if(save(o))$('dlg').close()});
 
+const muroE=t=>{const e=$('fp-e')||$('mu-e');if(e)e.textContent=t};
+async function aStripe(b,ruta){b.disabled=true;muroE('Abriendo la página de pago…');try{const{url}=await NUBE.api('POST',ruta);if(!/^https:\/\/([\w-]+\.)*stripe\.com\//.test(url))throw Error('dirección');location.assign(url)}catch(e){b.disabled=false;muroE(e?.claro||'No he podido abrir la página de pago. Inténtalo de nuevo.')}}
+async function usaCodigo(){const b=$('fk').querySelector('button');b.disabled=true;muroE('Comprobando el código…');try{await NUBE.api('POST','codigo',{codigo:$('fk-c').value});muroE('Código aceptado. Abriendo…')}catch(e){b.disabled=false;muroE(e?.claro||'No he podido comprobarlo. Inténtalo de nuevo.')}}
+async function creaCuenta(){
+  const b=$('fc2').querySelector('button.p'),e=$('fe-e');b.disabled=true;e.textContent='Creando tu cuenta…';
+  try{await NUBE.registrar($('fc-c').value.trim(),$('fc-p').value,$('fc-n').value.trim());marca(true);location.reload()}catch(x){b.disabled=false;e.textContent=fallo(x)}}
+// Códigos de acceso gratis: solo los ve quien administra la app; el servidor lo comprueba.
+async function dlgCodigos(){
+  dlgCopia('Códigos de acceso','<p id="cg" style="margin-top:14px">Cargando…</p>',btn('close','Cerrar'));
+  try{const l=(await NUBE.api('GET','codigos')).codigos.sort((a,b)=>String(b.creado).localeCompare(String(a.creado)));if(!$('cg'))return;
+    dlgCopia('Códigos de acceso',`<form id="fg"><label for="fg-d">Duración<select id="fg-d"><option value="0">Para siempre</option><option value="30">30 días</option><option value="90">3 meses</option><option value="365">1 año</option></select></label><label for="fg-m">¿Para cuántas personas?<input type="number" id="fg-m" min="1" max="1000" value="1" required></label><label for="fg-n">Nota<small>Para acordarte de a quién se lo das.</small><input id="fg-n" maxlength="80"></label><p id="fe-e" role="status" style="margin-top:8px;color:var(--red)"></p><div class="row"><button class="p">Crear código</button></div></form>${l.map(c=>`<div class="ev" style="grid-template-columns:minmax(0,1fr) auto"><div><b style="user-select:all">${esc(c.codigo.replace(/(....)(?=.)/g,'$1-'))}</b><p class="m">${esc([c.nota,c.dias?c.dias+' días':'para siempre',c.usos+' de '+c.max+' usos',c.activo?'':'retirado'].filter(Boolean).join(' · '))}</p></div>${c.activo?btn('quitaC','Retirar','t',`data-i="${esc(c.codigo)}"`):''}</div>`).join('')||'<p class="em">Aún no has creado ninguno.</p>'}`,btn('close','Cerrar'))}
+  catch(e){if($('cg'))$('cg').textContent=e?.claro||'No he podido cargarlos. Inténtalo de nuevo.'}}
+async function creaCodigo(){const b=$('fg').querySelector('button');b.disabled=true;try{await NUBE.api('POST','codigos',{dias:+$('fg-d').value,max:+$('fg-m').value,nota:$('fg-n').value});dlgCodigos()}catch(e){b.disabled=false;$('fe-e').textContent=e?.claro||'No se ha creado. Inténtalo de nuevo.'}}
+async function pintaSuscripcion(){
+  const e=$('fp-s');if(!e)return;const f=x=>fd(iso(new Date(x)))+' de '+new Date(x).getFullYear();
+  e.innerHTML=`<p class="m" style="margin-top:12px">${acceso?.codigo>Date.now()?'Tienes acceso con un código'+(new Date(acceso.codigo).getFullYear()<2090?' hasta el '+f(acceso.codigo):'')+'.':acceso?.pago>Date.now()?acceso.seCancela?'Suscripción cancelada: tienes acceso hasta el '+f(acceso.pago)+'.':'Suscripción activa.':''}</p><div class="row" style="margin-top:8px">${acceso?.suscripcion?btn('gestionar','Gestionar mi suscripción','','type="button"'):''}<span id="fp-ad"></span></div>`;
+  try{if((await NUBE.api('GET','yo')).admin&&$('fp-ad'))$('fp-ad').innerHTML=btn('codigos','Códigos de acceso','','type="button"')}catch{/* solo falta un botón */}}
 const A={
+pagar(b){aStripe(b,'pagar')},gestionar(b){aStripe(b,'gestionar')},codigos(){dlgCodigos()},
+async quitaC(b){b.disabled=true;try{await NUBE.api('POST','codigos',{quitar:b.dataset.i})}catch{}dlgCodigos()},
+crear(){dlgCopia('Crear mi cuenta',`<form id="fc2"><label for="fc-n">Tu nombre<input id="fc-n" maxlength="40" autocomplete="nickname" required></label><label for="fc-c">Correo<input id="fc-c" type="email" autocomplete="username" required></label><label for="fc-p">Contraseña<small>8 caracteres o más.</small><input id="fc-p" type="password" autocomplete="new-password" minlength="8" required></label><p id="fe-e" role="status" style="margin-top:12px;color:var(--red)"></p><div class="row"><button class="p">Crear cuenta</button>${btn('close','Cancelar','','type="button"')}</div><p class="m" style="margin:14px 0 8px">O sin contraseña:</p>${btn('google','Continuar con Google','','type="button"')}</form>`,'');$('fc-n').focus();NUBE.prepara()},
 mira(b){quien=b.dataset.i;try{localStorage.setItem(MIRA,quien)}catch{}render(true)},
 ninos(){dlgNinos()},edN(b){dlgNino(b.dataset.i?get(b.dataset.i):{})},
 delN(b){const x=get(b.dataset.i);$('dlg').close();if(save({id:x.id,k:'nino',del:true}))toast('Eliminado. Sus materias pasan a ser de todos.',()=>save(x));render(true)},
@@ -322,10 +359,10 @@ cal(){const n=ics().n;if(!n){toast('No hay citas próximas que pasar.');return}
 ics(){baja(ics().t,'text/calendar;charset=utf-8','citas-hogar-y-escuela.ics');$('dlg').close();toast('Citas preparadas. Ábrelas desde tus descargas.')},
 masTarde(){copiado();render(true)},
 priv(){dlgPriv()},
-borraT(){dlgCopia(db.nube?'Borrar mi cuenta y mis datos':'Borrar mis datos',`<form id="fx"><p style="margin-top:14px">Se borrará todo lo que hay guardado ${donde()}, también las fotos${db.nube?', y tu usuario dejará de existir':''}. <b>No se puede deshacer.</b> Si quieres conservar algo, descarga antes una copia.</p>${db.nube?user.clave?'<label for="fx-p">Tu contraseña<input type="password" id="fx-p" autocomplete="current-password" required></label>':'<p style="margin-top:12px">Google te pedirá que confirmes tu cuenta.</p>':''}<label class="mv"><input type="checkbox" id="fx-s"><span>Entiendo que se borra para siempre</span></label><p id="fx-e" role="status" style="margin-top:8px;color:var(--red)"></p><div class="row"><button class="p">Borrar todo</button>${btn('close','Cancelar','','type="button"')}</div></form>`,'')},
+borraT(){dlgCopia(db.nube?'Borrar mi cuenta y mis datos':'Borrar mis datos',`<form id="fx"><p style="margin-top:14px">Se borrará todo lo que hay guardado ${donde()}, también las fotos${db.nube?', y tu usuario dejará de existir'+(cobra()?'. Si tienes una suscripción, se cancela ya y no se te cobrará más':''):''}. <b>No se puede deshacer.</b> Si quieres conservar algo, descarga antes una copia.</p>${db.nube?user.clave?'<label for="fx-p">Tu contraseña<input type="password" id="fx-p" autocomplete="current-password" required></label>':'<p style="margin-top:12px">Google te pedirá que confirmes tu cuenta.</p>':''}<label class="mv"><input type="checkbox" id="fx-s"><span>Entiendo que se borra para siempre</span></label><p id="fx-e" role="status" style="margin-top:8px;color:var(--red)"></p><div class="row"><button class="p">Borrar todo</button>${btn('close','Cancelar','','type="button"')}</div></form>`,'')},
 async instala(){if(instalar){const i=instalar;instalar=null;i.prompt();await i.userChoice.catch(()=>{});pintaIns();return}
   dlgCopia('Instalar en este dispositivo','<ol style="padding-left:22px"><li>Pulsa el botón <b>Compartir</b> del navegador.</li><li>Elige <b>Añadir a pantalla de inicio</b>.</li></ol><p>Tendrás el icono de la coneja junto a tus otras apps.</p>',btn('close','Entendido','p'))},
-async google(b){b.disabled=true;$('fe-e').textContent='Abriendo Google…';try{await NUBE.google();marca(true);location.reload()}catch(e){if($('fe')){b.disabled=false;$('fe-e').textContent=fallo(e)}}},
+async google(b){b.disabled=true;$('fe-e').textContent='Abriendo Google…';try{await NUBE.google();marca(true);location.reload()}catch(e){if($('fe-e')){b.disabled=false;$('fe-e').textContent=fallo(e)}}},
 pestLogo(b){pestLogo(b.dataset.i)},
 ia(){IA.conectada()?iaPide():iaInicio()},
 async iaCon(b){if(Object.values(pend).some(Boolean)){iaErr({claro:'Espera un momento: aún se están guardando cambios.'});return}b.disabled=true;try{await IA.conectar()}catch(e){b.disabled=false;iaErr(e)}},
@@ -339,7 +376,7 @@ iaPon(){
   $('dlg').close();toast(x.length===1?'1 materia añadida.':x.length+' materias añadidas.',()=>{x.forEach(m=>save({id:m.id,k:'mat',del:true}));ej.forEach(save)})},
 empezar(){$('vs').close()},
 entrar(){dlgCopia('Entrar con mi usuario','<form id="fe"><label for="fe-c">Correo<input id="fe-c" type="email" autocomplete="username" required></label><label for="fe-p">Contraseña<input id="fe-p" type="password" autocomplete="current-password" required></label><p id="fe-e" role="status" style="margin-top:12px;color:var(--red)"></p><div class="row"><button class="p">Entrar</button><button type="button" data-a="close">Cancelar</button></div><button type="button" class="t" data-a="olvido">Crear o recuperar mi contraseña</button><p class="m" style="margin:14px 0 8px">O sin contraseña, si tu correo es de Google:</p><button type="button" data-a="google">Entrar con Google</button></form>','');$('fe-c').focus();NUBE.prepara()},
-perfil(){dlgCopia('Mi perfil',`<form id="fp"><label for="fp-n">Mi nombre<input id="fp-n" maxlength="40" autocomplete="nickname" required value="${esc(user.nombre)}"></label>${eligeLogo(logo())}<p class="m" style="margin-top:12px">Entras con ${esc(user.correo)}</p><p id="fp-e" role="status" style="margin-top:8px;color:var(--red)"></p><div class="row"><button class="p">Guardar</button><button type="button" data-a="close">Cancelar</button></div></form>`,'');pestLogo(logo()===quieto(logo())?'est':'mov');$('fp-n').focus();$('fp').querySelector('.lg :checked').scrollIntoView({block:'nearest'})},
+perfil(){dlgCopia('Mi perfil',`<form id="fp"><label for="fp-n">Mi nombre<input id="fp-n" maxlength="40" autocomplete="nickname" required value="${esc(user.nombre)}"></label>${eligeLogo(logo())}<p class="m" style="margin-top:12px">Entras con ${esc(user.correo)}</p>${cobra()?'<div id="fp-s"></div>':''}<p id="fp-e" role="status" style="margin-top:8px;color:var(--red)"></p><div class="row"><button class="p">Guardar</button><button type="button" data-a="close">Cancelar</button></div></form>`,'');pestLogo(logo()===quieto(logo())?'est':'mov');$('fp-n').focus();$('fp').querySelector('.lg :checked').scrollIntoView({block:'nearest'});pintaSuscripcion()},
 async actualiza(){if(Object.values(pend).some(Boolean)){toast('Espera un momento: aún se están guardando cambios.');return}
   try{await fetch(location.pathname,{cache:'reload'})}catch{}location.reload()},
 luego(){$('upd').hidden=true},
@@ -387,7 +424,7 @@ async function miraVersion(){
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const n=await r.json();
     if(typeof n?.v!=='string'||n.v===VERSION||n.v===vista)return;
     vista=n.v;$('upd-t').textContent='Hay una versión nueva de la app.'+(typeof n.texto==='string'&&n.texto?' '+n.texto:'');$('upd').hidden=false}catch{/* sin conexión: se vuelve a mirar después */}}
-setInterval(miraVersion,60000);document.addEventListener('visibilitychange',miraVersion);addEventListener('online',miraVersion);miraVersion();
+setInterval(miraVersion,60000);setInterval(miraPuerta,60000);document.addEventListener('visibilitychange',miraVersion);addEventListener('online',miraVersion);miraVersion();
 /* hijos: una materia sin niño asignado es de todos y se da en común */
 const MIRA='hogar-escuela-nino';let quien='';try{quien=localStorage.getItem(MIRA)||''}catch{}
 const nino=id=>{const x=id&&get(id);return x&&x.k==='nino'&&!x.del?x:null},ninos=()=>all('nino').sort((a,b)=>a.n.localeCompare(b.n));
@@ -472,7 +509,7 @@ const pintaIns=()=>{$('ins').hidden=suelta||!(instalar||esIOS)};
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();instalar=e;pintaIns()});addEventListener('appinstalled',()=>{instalar=null;pintaIns()});
 if('serviceWorker'in navigator&&VERSION&&!window.claude?.use&&(location.protocol==='https:'||new URLSearchParams(location.search).has('sw')))navigator.serviceWorker.register('sw.js').catch(()=>{});
 function dlgPriv(){
-  dlgCopia('Privacidad',`<h3 style="margin-top:14px">Qué se guarda</h3><p>Lo que apuntas: materias, notas, fotos, niños, citas, menú, compra y libros. ${db.nube?'También tu correo, tu nombre y tu logo.':''}</p><h3 style="margin-top:14px">Dónde</h3><p>${db.nube?'En tu cuenta, en la base de datos Firebase de Google, en Europa, y una copia en este dispositivo mientras no pulses «Salir». Los demás usuarios no pueden verlo. Quien administra la app sí podría acceder.':'Solo en este navegador. No se envía a nadie.'}</p><h3 style="margin-top:14px">Otros servicios</h3><p>La web está en GitHub y usa letras de Google, que reciben tu dirección de internet como en cualquier visita. Si usas la IA, el texto y las fotos que le des van a OpenRouter y a la IA que elijas. No hay publicidad ni estadísticas de uso.</p><h3 style="margin-top:14px">Los niños</h3><p>Usa apodos y evita fotos en las que se les reconozca.</p><h3 style="margin-top:14px">Tus derechos</h3><p>Puedes descargar tus datos en «Copia de datos» y borrarlos aquí cuando quieras.</p>`,btn('close','Cerrar','p')+btn('borraT',db.nube?'Borrar mi cuenta y mis datos':'Borrar mis datos','t'))}
+  dlgCopia('Privacidad',`<h3 style="margin-top:14px">Qué se guarda</h3><p>Lo que apuntas: materias, notas, fotos, niños, citas, menú, compra y libros. ${db.nube?'También tu correo, tu nombre y tu logo.':''}</p><h3 style="margin-top:14px">Dónde</h3><p>${db.nube?'En tu cuenta, en la base de datos Firebase de Google, en Europa, y una copia en este dispositivo mientras no pulses «Salir». Los demás usuarios no pueden verlo. Quien administra la app sí podría acceder.'+(cobra()?' Los pagos los gestiona Stripe: la app no ve tu tarjeta.':''):'Solo en este navegador. No se envía a nadie.'}</p><h3 style="margin-top:14px">Otros servicios</h3><p>La web está en ${cobra()?'Cloudflare':'GitHub'} y usa letras de Google, que reciben tu dirección de internet como en cualquier visita. Si usas la IA, el texto y las fotos que le des van a OpenRouter y a la IA que elijas. No hay publicidad ni estadísticas de uso.</p><h3 style="margin-top:14px">Los niños</h3><p>Usa apodos y evita fotos en las que se les reconozca.</p><h3 style="margin-top:14px">Tus derechos</h3><p>Puedes descargar tus datos en «Copia de datos» y borrarlos aquí cuando quieras.</p>`,btn('close','Cerrar','p')+btn('borraT',db.nube?'Borrar mi cuenta y mis datos':'Borrar mis datos','t'))}
 async function borraTodo(){
   const b=$('fx').querySelector('button.p'),e=$('fx-e');if(!$('fx-s').checked){e.textContent='Marca la casilla para confirmarlo.';return}
   b.disabled=true;e.textContent='Borrando…';
@@ -482,7 +519,7 @@ async function borraTodo(){
 pintaIns();
 const ruta=()=>{const h=location.hash.slice(1);if(VISTAS[h])view=h};
 addEventListener('hashchange',()=>{ruta();render(true)});
-function start(s){ruta();if(s?.view){view=s.view;date=s.date}setMode('load');render(true);if(s?.dl)abrir(s.dl.k,s.dl.x,s.vals);else if(!s)bienvenida();boot()}
+function start(s){ruta();miraPuerta(false);if(s?.view){view=s.view;date=s.date}setMode('load');render(true);if(s?.dl)abrir(s.dl.k,s.dl.x,s.vals);else if(!s)bienvenida();boot()}
 const hot=window.claude?.hot;hot?.snapshot(()=>({view,date,dl,vals:dl?vals():null}));
 hot?.ready?hot.ready(start):start(hot?.data);
 }

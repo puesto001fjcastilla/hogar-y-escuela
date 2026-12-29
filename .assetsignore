@@ -1,0 +1,12 @@
+.git
+.github
+.gitignore
+.assetsignore
+.wrangler
+.claude
+node_modules
+servidor
+wrangler.jsonc
+firestore.rules
+nueva-version.js
+README.md
