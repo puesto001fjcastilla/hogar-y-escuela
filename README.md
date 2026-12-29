@@ -24,6 +24,10 @@ La configuración de Firebase de `nube.js` es pública por diseño. Lo que prote
 
 Publicada como artefacto de Claude con la capacidad `db`, la app guarda en la base de datos de ese artefacto.
 
+## Publicar cambios
+
+Antes de subir una versión, ejecuta `node nueva-version.js "Qué hay de nuevo"`. Quien tenga la app abierta verá, en un minuto más o menos, un aviso con esa frase y un botón para actualizar.
+
 ## Poner tu propio plan
 
 Las lecciones incluidas en `curriculo.js` son inventadas y sirven solo de ejemplo. Cada lección es una línea:

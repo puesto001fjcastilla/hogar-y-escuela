@@ -188,6 +188,9 @@ document.addEventListener('submit',e=>{e.preventDefault();
 const A={
 entrar(){dlgCopia('Entrar con mi usuario','<form id="fe"><label for="fe-c">Correo<input id="fe-c" type="email" autocomplete="username" required></label><label for="fe-p">Contraseña<input id="fe-p" type="password" autocomplete="current-password" required></label><p id="fe-e" role="status" style="margin-top:12px;color:var(--red)"></p><div class="row"><button class="p">Entrar</button><button type="button" data-a="close">Cancelar</button></div><button type="button" class="t" data-a="olvido">Crear o recuperar mi contraseña</button></form>','');$('fe-c').focus()},
 perfil(){dlgCopia('Mi perfil',`<form id="fp"><label for="fp-n">Mi nombre<input id="fp-n" maxlength="40" autocomplete="nickname" required value="${esc(user.nombre)}"></label><fieldset><legend>Mi logo</legend><div class="lg">${Object.entries(LOGOS).map(([k,t])=>`<label><input type="radio" name="logo" value="${k}" ${k===logo()?'checked':''} aria-label="${t}"><img src="img/av-${k}.webp" alt=""></label>`).join('')}</div></fieldset><p class="m" style="margin-top:12px">Entras con ${esc(user.correo)}</p><p id="fp-e" role="status" style="margin-top:8px;color:var(--red)"></p><div class="row"><button class="p">Guardar</button><button type="button" data-a="close">Cancelar</button></div></form>`,'');$('fp-n').focus()},
+async actualiza(){if(Object.values(pend).some(Boolean)){toast('Espera un momento: aún se están guardando cambios.');return}
+  try{await fetch(location.pathname,{cache:'reload'})}catch{}location.reload()},
+luego(){$('upd').hidden=true},
 async olvido(){const c=$('fe-c');if(!c.value||!c.checkValidity()){$('fe-e').textContent='Escribe primero tu correo.';c.focus();return}
   $('fe-e').textContent='Enviando…';let m='Si ese correo tiene usuario, recibirás un mensaje para elegir tu contraseña. Mira también en el correo no deseado.';try{await NUBE.olvido(c.value.trim())}catch(e){if(e?.code!=='auth/user-not-found')m=fallo(e)}if($('fe-e'))$('fe-e').textContent=m},
 async salir(){if(Object.values(pend).some(Boolean)){toast('Espera un momento: aún se están guardando cambios.');return}
@@ -216,6 +219,14 @@ document.addEventListener('change',e=>{const c=e.target.dataset?.c;
   if(c==='menu'){const m=menu(mon(date)),p=[...m.p];p[e.target.dataset.i]=e.target.value;save({id:m.id,k:'menu',p})}
   if(c==='nota'){const m=get(e.target.dataset.i);save({...m,done:{...m.done,[date]:{...m.done[date],nota:e.target.value}}})}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&hoy()!==last){if(date===last)date=hoy();last=hoy();render()}});
+// Aviso de versión nueva: se mira cada minuto y al volver a la app. Nunca recarga sin que se pulse el botón.
+const VERSION=document.querySelector('meta[name=version]')?.content;let vista='';
+async function miraVersion(){
+  if(document.hidden||!VERSION||window.claude?.use)return;
+  try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const n=await r.json();
+    if(typeof n?.v!=='string'||n.v===VERSION||n.v===vista)return;
+    vista=n.v;$('upd-t').textContent='Hay una versión nueva de la app.'+(typeof n.texto==='string'&&n.texto?' '+n.texto:'');$('upd').hidden=false}catch{/* sin conexión: se vuelve a mirar después */}}
+setInterval(miraVersion,60000);document.addEventListener('visibilitychange',miraVersion);addEventListener('online',miraVersion);miraVersion();
 const ruta=()=>{const h=location.hash.slice(1);if(VISTAS[h])view=h};
 addEventListener('hashchange',()=>{ruta();render(true)});
 function start(s){ruta();if(s?.view){view=s.view;date=s.date}setMode('load');render(true);if(s?.dl)abrir(s.dl.k,s.dl.x,s.vals);boot()}
