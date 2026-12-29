@@ -49,7 +49,7 @@ En la aplicación, **Settings → Variables and Secrets**, añade cada uno como 
 
 - Alta fiscal, IVA y facturas: consúltalo con una gestoría.
 - Aviso legal, condiciones, privacidad y derecho de desistimiento, con los datos de quien vende.
-- Revisar los dibujos que se parecen a personajes de Beatrix Potter.
+- Revisar que ningún dibujo se parezca demasiado a personajes registrados.
 
 ## Comprobar el servidor
 
