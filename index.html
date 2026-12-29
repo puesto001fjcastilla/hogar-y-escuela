@@ -2,7 +2,7 @@
 <html lang="es"><head><meta charset="utf-8">
 <title>Hogar y escuela</title>
 <meta name="claude:search" content="Planificador familiar en español para educar en casa al estilo Charlotte Mason y organizar el hogar. Cada día muestra las lecciones por bloques con lectura, actividad y adaptación para los pequeños, y también limpieza, menú, compra y agenda. Se marca lo hecho y las lecturas avanzan solas. Cada lección indica libro y páginas. Aspecto de cuento ilustrado antiguo: papel crema, acuarela y una coneja que lee a sus tres crías. Agenda homeschool, currículo de Año 1, organizador doméstico.">
-<meta name="version" content="20261229171404">
+<meta name="version" content="20261229171942">
 <meta name="color-scheme" content="only light">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="img/icono.png">
@@ -88,8 +88,9 @@ dialog{background:var(--bg) url(img/papel.webp);border:1.5px solid #c9b08c;borde
 #vs{text-align:center;width:min(520px,calc(100vw - 24px));padding:20px 24px 26px}#vs img{display:block;height:min(230px,30vh);margin:0 auto 14px}#vs blockquote{margin:0;font:italic 25px/1.35 "IM Fell English",Georgia,serif;color:#6b4630;text-wrap:balance}#vs .m{margin:10px 0 18px}#vs button{min-width:150px}
 .vd{font-style:italic;color:#6b4630;padding-top:4px}.vd .m{font-style:normal;white-space:nowrap}
 summary{cursor:pointer;color:var(--red);padding:6px 0}
-.pf picture{flex:none;display:flex}.lg{max-height:min(330px,40vh);overflow:auto;padding:8px 6px}.lg i{position:absolute;right:8px;bottom:8px;width:22px;height:22px;border-radius:50%;background:#5a4030cc;color:#fffaf0;font:10px/22px sans-serif;text-align:center;pointer-events:none}.lg input{z-index:1}
-dialog label.mv{display:flex;gap:10px;align-items:center;font-weight:400}.mv input{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--leaf)}
+.pf picture{flex:none;display:flex}.lg{max-height:min(400px,44vh);overflow:auto;padding:12px 8px;gap:18px 20px;grid-template-columns:repeat(auto-fill,minmax(82px,1fr))}.lg[hidden]{display:none}.lg input{z-index:1}
+@media(max-width:640px){.lg{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}}
+.pl{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 0 4px}.pl button[aria-pressed=true]{background:#a65f5e;border-color:#8a4b4a;color:#fffaf0;font-weight:700}
 #upd{position:sticky;top:0;z-index:8;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 18px;padding:10px 16px;background:#e6ebd3;border-bottom:1.5px solid #8ba276;color:#3d5033}#upd[hidden]{display:none}
 #st.err{color:#7c2f33;font-size:16px;font-weight:700}#st.db::before{content:"✓ ";color:#5c7350}
 </style></head><body>
@@ -98,4 +99,4 @@ dialog label.mv{display:flex;gap:10px;align-items:center;font-weight:400}.mv inp
 <div class="w"><div class="row" id="ba"><p id="st" role="status"></p></div><main id="v"></main><p id="cp" hidden><button data-a="copia">Copia de datos</button></p></div>
 <nav aria-label="Secciones"><div class="w" id="nav"></div></nav>
 <dialog id="vs" aria-labelledby="vs-t"></dialog><dialog id="dlg" aria-labelledby="dt"></dialog><div id="toast" role="status" hidden></div>
-<script src="curriculo.js?v=20261229171404"></script><script src="versiculos.js?v=20261229171404"></script><script src="ia.js?v=20261229171404"></script><script src="nube.js?v=20261229171404"></script><script src="app.js?v=20261229171404"></script></body></html>
+<script src="curriculo.js?v=20261229171942"></script><script src="versiculos.js?v=20261229171942"></script><script src="ia.js?v=20261229171942"></script><script src="nube.js?v=20261229171942"></script><script src="app.js?v=20261229171942"></script></body></html>

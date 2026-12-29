@@ -51,13 +51,11 @@ const fallo=e=>FALLO[e?.code]||'No he podido conectar. Inténtalo dentro de un m
 async function entra(){
   const b=$('fe').querySelector('button.p');b.disabled=true;$('fe-e').textContent='Entrando…';
   try{await NUBE.entrar($('fe-c').value.trim(),$('fe-p').value);marca(true);location.reload()}catch(e){if($('fe')){b.disabled=false;$('fe-e').textContent=fallo(e)}}}
-// Logo elegido en el formulario; de paso muestra el movimiento solo en ese.
-function eligeLogo(pinta){
-  const k=$('fp').querySelector('[name=logo]:checked').value,m=MUEVE.has(k),l=m&&$('fp-m').checked?k+'mov':k;
-  if(pinta){$('fp-m').disabled=!m;$('fp-mt').textContent=m?'Que se mueva':'Que se mueva (este animal no tiene movimiento)';$('fp').querySelectorAll('.lg label').forEach(e=>{const c=e.querySelector('input').value,n=c===k?l:c,p=e.querySelector('picture');if(p.dataset.l!==n){p.outerHTML=imgLogo(n);e.querySelector('picture').dataset.l=n}})}
-  return l}
+// Los logos van en dos pestañas; el marcado puede estar en la que no se ve.
+const rejilla=(id,ls)=>`<div class="lg" id="lg-${id}" role="group" aria-label="${id==='mov'?'Animados':'Estáticos'}">${ls.map(l=>`<label><input type="radio" name="logo" value="${l}" ${l===logo()?'checked':''} aria-label="${LOGOS[quieto(l)]}">${imgLogo(l)}</label>`).join('')}</div>`;
+function pestLogo(id){for(const x of['mov','est']){$('lg-'+x).hidden=x!==id;$('pl-'+x).setAttribute('aria-pressed',x===id)}}
 async function guardaPerfil(){
-  const b=$('fp').querySelector('button.p'),nombre=$('fp-n').value.trim(),l=eligeLogo();
+  const b=$('fp').querySelector('button.p'),nombre=$('fp-n').value.trim(),l=$('fp').querySelector('[name=logo]:checked').value;
   if(!nombre){$('fp-e').textContent='Escribe el nombre que quieres que aparezca.';$('fp-n').focus();return}
   b.disabled=true;$('fp-e').textContent='Guardando…';
   try{await NUBE.perfil(nombre,l);Object.assign(user,{nombre,logo:l});pintaCuenta();$('dlg').close();toast('Perfil guardado.')}catch(e){if($('fp')){b.disabled=false;$('fp-e').textContent=fallo(e)}}}
@@ -270,6 +268,7 @@ document.addEventListener('submit',e=>{e.preventDefault();
   if(save(o))$('dlg').close()});
 
 const A={
+pestLogo(b){pestLogo(b.dataset.i)},
 ia(){IA.conectada()?iaPide():iaInicio()},
 async iaCon(b){if(Object.values(pend).some(Boolean)){iaErr({claro:'Espera un momento: aún se están guardando cambios.'});return}b.disabled=true;try{await IA.conectar()}catch(e){b.disabled=false;iaErr(e)}},
 iaPega(){dlgCopia('Con tu ChatGPT, Claude u otra IA',`<ol style="padding-left:22px"><li>Copia las instrucciones y pégalas en tu IA.</li><li>Añade allí lo que estudiáis o una foto del índice.</li><li>Copia su respuesta y pégala aquí.</li></ol><div class="row" style="margin-top:0">${btn('iaCopia','Copiar instrucciones')}</div><label for="ia-r">Respuesta de la IA<textarea id="ia-r" style="min-height:130px"></textarea></label>${PRIVADO}<p id="ia-e" role="status" style="margin-top:8px;color:var(--red)"></p>`,btn('iaLee','Revisar','p')+btn('close','Cancelar'))},
@@ -282,7 +281,7 @@ iaPon(){
   $('dlg').close();toast(x.length===1?'1 materia añadida.':x.length+' materias añadidas.',()=>{x.forEach(m=>save({id:m.id,k:'mat',del:true}));ej.forEach(save)})},
 empezar(){$('vs').close()},
 entrar(){dlgCopia('Entrar con mi usuario','<form id="fe"><label for="fe-c">Correo<input id="fe-c" type="email" autocomplete="username" required></label><label for="fe-p">Contraseña<input id="fe-p" type="password" autocomplete="current-password" required></label><p id="fe-e" role="status" style="margin-top:12px;color:var(--red)"></p><div class="row"><button class="p">Entrar</button><button type="button" data-a="close">Cancelar</button></div><button type="button" class="t" data-a="olvido">Crear o recuperar mi contraseña</button></form>','');$('fe-c').focus()},
-perfil(){dlgCopia('Mi perfil',`<form id="fp"><label for="fp-n">Mi nombre<input id="fp-n" maxlength="40" autocomplete="nickname" required value="${esc(user.nombre)}"></label><fieldset><legend>Mi logo</legend><div class="lg">${Object.entries(LOGOS).map(([k,t])=>`<label><input type="radio" name="logo" value="${k}" ${k===quieto(logo())?'checked':''} aria-label="${t}" data-c="logo">${imgLogo(k)}${MUEVE.has(k)?'<i aria-hidden="true">▶</i>':''}</label>`).join('')}</div></fieldset><label class="mv"><input type="checkbox" id="fp-m" data-c="logo" ${MUEVE.has(logo())?'':'checked'}><span id="fp-mt"></span></label><p class="m" style="margin-top:12px">Entras con ${esc(user.correo)}</p><p id="fp-e" role="status" style="margin-top:8px;color:var(--red)"></p><div class="row"><button class="p">Guardar</button><button type="button" data-a="close">Cancelar</button></div></form>`,'');eligeLogo(true);$('fp-n').focus();$('fp').querySelector('.lg :checked').scrollIntoView({block:'nearest'})},
+perfil(){dlgCopia('Mi perfil',`<form id="fp"><label for="fp-n">Mi nombre<input id="fp-n" maxlength="40" autocomplete="nickname" required value="${esc(user.nombre)}"></label><fieldset><legend>Mi logo</legend><div class="pl">${btn('pestLogo','Animados','','type="button" id="pl-mov" data-i="mov"')}${btn('pestLogo','Estáticos','','type="button" id="pl-est" data-i="est"')}</div>${rejilla('mov',[...MUEVE].map(l=>l+'mov'))}${rejilla('est',Object.keys(LOGOS))}</fieldset><p class="m" style="margin-top:12px">Entras con ${esc(user.correo)}</p><p id="fp-e" role="status" style="margin-top:8px;color:var(--red)"></p><div class="row"><button class="p">Guardar</button><button type="button" data-a="close">Cancelar</button></div></form>`,'');pestLogo(logo()===quieto(logo())?'est':'mov');$('fp-n').focus();$('fp').querySelector('.lg :checked').scrollIntoView({block:'nearest'})},
 async actualiza(){if(Object.values(pend).some(Boolean)){toast('Espera un momento: aún se están guardando cambios.');return}
   try{await fetch(location.pathname,{cache:'reload'})}catch{}location.reload()},
 luego(){$('upd').hidden=true},
@@ -313,7 +312,6 @@ newM(){abrir('mat',NEW.mat())},newT(){abrir('task',NEW.task())},newE(b){abrir('e
 close(){$('dlg').close()},del(){borrar(dl.x);$('dlg').close()}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b)});
 document.addEventListener('change',e=>{const c=e.target.dataset?.c;
-  if(c==='logo')eligeLogo(true);
   if(c==='copia')abreCopia(e.target.files[0]);
   if(c==='menu'){const m=menu(mon(date)),p=[...m.p];p[e.target.dataset.i]=e.target.value;save({id:m.id,k:'menu',p})}
   if(c==='nota'){const m=get(e.target.dataset.i);save({...m,done:{...m.done,[date]:{...m.done[date],nota:e.target.value}}})}});
