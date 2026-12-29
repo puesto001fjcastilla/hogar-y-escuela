@@ -20,15 +20,23 @@ const msg={load:'Conectando con el servidor…',db:'Todo guardado en el servidor
 function setMode(m){mode=m;pinta(m)}
 function pinta(m){const e=$('st');e.textContent=msg[m];e.className=m;if(m==='err'){const b=document.createElement('button');b.textContent='Reintentar';b.onclick=()=>location.reload();e.append(' ',b)}}
 function save(x){
-  if(mode!=='db'){toast(mode==='load'?'Espera un momento: aún estoy conectando con el servidor.':'No se ha guardado: no hay conexión con el servidor.');return false}
+  if(mode!=='db'){toast(mode==='load'?'Espera un momento: aún estoy conectando con el servidor.':'No se ha guardado: ahora mismo no es posible guardar.');return false}
   x=JSON.parse(JSON.stringify(x));const old=store.get(x.id);store.set(x.id,x);
   pend[x.id]=(pend[x.id]||0)+1;pinta('saving');
   queue[x.id]=(queue[x.id]||Promise.resolve()).then(()=>db.doc('items/'+x.id).set(x)).catch(()=>{if(store.get(x.id)===x){old?store.set(x.id,old):store.delete(x.id)}toast('No se ha guardado. Revisa la conexión y repítelo.');render()}).finally(()=>{pend[x.id]--;if(mode==='db'&&!Object.values(pend).some(Boolean))pinta('db')});
   return true}
+// Fuera de Claude, las fichas se guardan en este navegador con la misma forma que la base de datos.
+const LOCAL='hogar-escuela-local';
+function dbLocal(){
+  const lee=()=>JSON.parse(localStorage.getItem(LOCAL)||'{}'),escribe=o=>localStorage.setItem(LOCAL,JSON.stringify(o));
+  escribe(lee());
+  return{doc:p=>({set:async x=>{const o=lee();o[p.replace('items/','')]=x;escribe(o)}}),
+    collection:()=>({onSnapshot(ok){const emite=()=>ok({docs:Object.entries(lee()).map(([id,x])=>({id,data:()=>x})),metadata:{}});emite();addEventListener('storage',e=>{if(e.key===LOCAL||e.key===null)emite()})}})}}
 async function boot(){
-  if(!window.claude?.use){setMode('err');return}
+  const enClaude=!!window.claude?.use;
+  if(!enClaude)Object.assign(msg,{db:'Todo guardado en este navegador',saving:'Guardando…',err:'Este navegador no permite guardar datos. Prueba fuera del modo privado y pulsa «Reintentar».'});
   const t=setTimeout(()=>{if(mode==='load')$('st').textContent='Sigo conectando con el servidor. Puede tardar un minuto…'},10000);
-  try{db=await claude.use('db')}catch{db=null}
+  try{db=enClaude?await claude.use('db'):dbLocal()}catch{db=null}
   if(!db){clearTimeout(t);setMode('err');return}
   db.collection('items').onSnapshot(s=>{
     const seen=new Set();s.docs.forEach(d=>{const x=d.data();seen.add(d.id);if(!pend[d.id]&&x&&x.k)store.set(d.id,{...x,id:d.id})});
