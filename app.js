@@ -1,0 +1,155 @@
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const DIA=['lunes','martes','miércoles','jueves','viernes','sábado','domingo'],MES=L('enero;febrero;marzo;abril;mayo;junio;julio;agosto;septiembre;octubre;noviembre;diciembre');
+const cap=s=>s[0].toUpperCase()+s.slice(1),p2=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()),D=s=>{const[a,b,c]=s.split('-');return new Date(a,b-1,c)};
+const add=(s,n)=>{const d=D(s);d.setDate(d.getDate()+n);return iso(d)},wd=s=>(D(s).getDay()+6)%7,mon=s=>add(s,-wd(s)),hoy=()=>iso(new Date());
+const fd=s=>DIA[wd(s)]+' '+D(s).getDate()+' de '+MES[D(s).getMonth()];
+const uid=()=>'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+let view='hoy',date=hoy(),last=hoy(),dl=null,dirty=false;
+const VISTAS={hoy:'Hoy',estudios:'Estudios',casa:'Casa',agenda:'Agenda'};
+
+const VI=['comenzar','lecturas','herramientas','tarde'].map(n=>`<img src="img/bloque-${n}.webp" alt="">`);
+const ART={hoy:'Una coneja lee un libro a sus tres crías en el jardín',estudios:'Las crías pintan una hoja en el cuaderno de naturaleza',casa:'La familia de conejos amasa, pone la mesa y barre',agenda:'La familia de conejos sale de casa'};
+/* datos: una ficha por elemento; las fichas guardadas sustituyen a la propuesta */
+const def=new Map([...BASE,...TAREAS].map(x=>[x.id,x])),store=new Map(),pend={},queue={};
+let mode='load',db=null;
+const get=id=>store.get(id)||def.get(id);
+const all=k=>[...new Map([...def,...store]).values()].filter(x=>x.k===k&&!x.del);
+const msg={load:'Conectando con el servidor…',db:'Todo guardado en el servidor',saving:'Guardando en el servidor…',err:'Sin conexión con el servidor. Puedes consultar, pero no se guardará nada. Abre la app con tu cuenta de Claude iniciada y pulsa «Reintentar».'};
+function setMode(m){mode=m;pinta(m)}
+function pinta(m){const e=$('st');e.textContent=msg[m];e.className=m;if(m==='err'){const b=document.createElement('button');b.textContent='Reintentar';b.onclick=()=>location.reload();e.append(' ',b)}}
+function save(x){
+  if(mode!=='db'){toast(mode==='load'?'Espera un momento: aún estoy conectando con el servidor.':'No se ha guardado: no hay conexión con el servidor.');return false}
+  x=JSON.parse(JSON.stringify(x));const old=store.get(x.id);store.set(x.id,x);
+  pend[x.id]=(pend[x.id]||0)+1;pinta('saving');
+  queue[x.id]=(queue[x.id]||Promise.resolve()).then(()=>db.doc('items/'+x.id).set(x)).catch(()=>{if(store.get(x.id)===x){old?store.set(x.id,old):store.delete(x.id)}toast('No se ha guardado. Revisa la conexión y repítelo.');render()}).finally(()=>{pend[x.id]--;if(mode==='db'&&!Object.values(pend).some(Boolean))pinta('db')});
+  return true}
+async function boot(){
+  if(!window.claude?.use){setMode('err');return}
+  const t=setTimeout(()=>{if(mode==='load')$('st').textContent='Sigo conectando con el servidor. Puede tardar un minuto…'},10000);
+  try{db=await claude.use('db')}catch{db=null}
+  if(!db){clearTimeout(t);setMode('err');return}
+  db.collection('items').onSnapshot(s=>{
+    const seen=new Set();s.docs.forEach(d=>{const x=d.data();seen.add(d.id);if(!pend[d.id]&&x&&x.k)store.set(d.id,{...x,id:d.id})});
+    if(!s.metadata?.fromCache){[...store.keys()].forEach(i=>{if(!seen.has(i)&&!pend[i])store.delete(i)});clearTimeout(t);if(mode!=='db'){setMode('db');mudar()}}
+    render()},()=>{clearTimeout(t);setMode('err')})}
+// Lo que una versión anterior dejó en este navegador se sube una vez al servidor y se borra de aquí.
+async function mudar(){
+  let v;try{v=JSON.parse(localStorage.getItem('hogar-escuela')||'null')}catch{return}
+  if(!Array.isArray(v))return;
+  try{for(const x of v)if(x?.id&&x.k&&!store.has(x.id))await db.doc('items/'+x.id).set(x);localStorage.removeItem('hogar-escuela')}catch{toast('Hay datos antiguos de este navegador que no he podido subir. Lo intentaré la próxima vez.')}}
+
+/* estudios */
+const evs=s=>all('ev').filter(e=>e.tipo==='Vacaciones'?e.date<=s&&s<=(e.hasta||e.date):e.sem?wd(e.date)===wd(s)&&e.date<=s&&(!e.hasta||s<=e.hasta):e.date===s).sort((a,b)=>(a.hora||'').localeCompare(b.hora||''));
+const vac=s=>evs(s).find(e=>e.tipo==='Vacaciones');
+const toca=(m,s)=>m.done[s]||(m.d.includes(wd(s))&&!vac(s));
+const lecc=s=>all('mat').filter(m=>toca(m,s)).sort((a,b)=>a.b-b.b);
+function idx(m,s){if(m.done[s])return m.done[s].i;let i=m.pos;for(let x=hoy();x<s;x=add(x,1))if(!m.done[x]&&toca(m,x))i++;return i}
+const total=m=>m.lec.length*m.rep;
+function lec(m,i){
+  if(!m.lec.length)return{t:m.fijo||'Lección '+(i+1),a:m.act[i%m.act.length]};
+  if(i>=total(m))return{t:'Plan terminado: añade nuevas lecturas',a:''};
+  const j=Math.floor(i/m.rep),[t,a,l]=m.lec[j].split('|');
+  return{t:t.trim(),l:l?.trim(),a:a?.trim()||m.act[(m.rep>1?i%m.rep:j)%m.act.length]||'',s:m.rep>1?`día ${i%m.rep+1} de ${m.rep}`:''}}
+function filaL(m){const i=idx(m,date),l=lec(m,i),ok=m.done[date];
+  return `<div class="it ${ok?'ok':''}"><input type="checkbox" class="ck" id="c-${esc(m.id)}" data-a="lec" data-i="${esc(m.id)}" ${ok?'checked':''} aria-label="Hecho: ${esc(m.n)}"><div class="b"><h3>${esc(m.n)}</h3><p class="r">${esc(l.t)}</p><p class="m">${esc([l.l||m.libro,l.s].filter(Boolean).join(' · '))}</p>${l.a?`<p>${esc(l.a)}</p>`:''}${m.peq?`<p class="pq"><b>Con los pequeños:</b> ${esc(m.peq)}</p>`:''}${ok?`<input class="note" id="n-${esc(m.id)}" data-c="nota" data-i="${esc(m.id)}" value="${esc(ok.nota)}" placeholder="¿Qué ha narrado? (opcional)" aria-label="Nota de ${esc(m.n)}">`:''}</div><span class="min">${m.min} min</span></div>`}
+const tareas=s=>all('task').filter(t=>t.d.includes(wd(s)));
+const filaT=(t,s)=>`<div class="it ${t.done[s]?'ok':''}"><input type="checkbox" class="ck" id="k-${esc(t.id)}-${s}" data-a="task" data-i="${esc(t.id)}" data-s="${s}" ${t.done[s]?'checked':''} aria-label="Hecho: ${esc(t.n)}"><div class="b"><p>${esc(t.n)}</p><p class="m">${esc(t.who)}</p></div>${view==='casa'?`<button class="t" data-a="edT" data-i="${esc(t.id)}" aria-label="Editar ${esc(t.n)}">Editar</button>`:''}</div>`;
+const filaE=e=>`<div class="ev"><b>${e.tipo==='Vacaciones'?'Todo el día':esc(e.hora||'—')}</b><div>${esc(e.n)}<p class="m">${esc([e.tipo,e.who,e.lugar].filter(Boolean).join(' · '))}</p></div><button class="t" data-a="edE" data-i="${esc(e.id)}" aria-label="Editar ${esc(e.n)}">Editar</button></div>`;
+const menu=w=>get('menu-'+w)||{id:'menu-'+w,k:'menu',p:MENU.flat(),ej:1};
+const btn=(a,t,c='',x='')=>`<button data-a="${a}" class="${c}" ${x}>${t}</button>`;
+const sem=()=>`${D(mon(date)).getDate()} de ${MES[D(mon(date)).getMonth()]} al ${D(add(mon(date),6)).getDate()} de ${MES[D(add(mon(date),6)).getMonth()]}`;
+
+const V={
+hoy(){
+  const ls=lecc(date),n=ls.filter(m=>m.done[date]).length,min=ls.reduce((a,m)=>a+ +m.min,0),mm=menu(mon(date)),w=wd(date),es=evs(date),ts=tareas(date),v=vac(date);
+  $('ti').textContent=cap(fd(date));
+  $('sub').textContent=(ls.length?`${n} de ${ls.length} lecciones hechas`:'Sin lecciones')+` · ${ts.filter(t=>t.done[date]).length} de ${ts.length} tareas de casa · Comida: ${mm.p[w*2]||'sin decidir'}`;
+  let nx=date;for(let k=0;k<60&&(k===0||!lecc(nx).length);k++)nx=add(nx,1);
+  const est=ls.length?BLOQUES.map((b,i)=>{const x=ls.filter(m=>m.b===i);return x.length?`<section><div class="hd"><h2>${VI[i]}${b}</h2><span>${x.reduce((a,m)=>a+ +m.min,0)} min</span></div>${x.map(filaL).join('')}</section>`:''}).join('')+(date<hoy()&&n<ls.length?'<p class="m">Lo que quedó sin marcar no se pierde: es la siguiente lectura de esa materia.</p>':'')
+   :`<section><div class="hd"><h2>${v?esc(v.n):'Día sin lecciones'}</h2></div><img class="rest" src="img/descanso.webp" width="1400" height="930" alt="La familia de conejos merienda junto al río"><p class="em">Descanso, juego y aire libre. La próxima mañana de estudio es el ${fd(nx)}.</p>${btn('go','Preparar el '+fd(nx),'p',`data-s="${nx}"`)}</section>`;
+  return `<div class="g"><div>${est}</div><div class="side"><section><div class="hd"><h2><img class="vi" src="img/vi-citas.webp" alt="">Citas</h2>${btn('newE','Añadir','t')}</div>${es.map(filaE).join('')||'<p class="em">Nada apuntado.</p>'}</section><section><div class="hd"><h2><img class="vi" src="img/vi-comida.webp" alt="">Comida</h2></div><div class="food"><b>Comida</b><span>${esc(mm.p[w*2]||'Sin decidir')}</span><b>Cena</b><span>${esc(mm.p[w*2+1]||'Sin decidir')}</span></div></section><section><div class="hd"><h2><img class="vi" src="img/vi-limpieza.webp" alt="">Limpieza</h2></div>${ts.map(t=>filaT(t,date)).join('')||'<p class="em">Hoy no toca nada.</p>'}</section></div></div>`},
+estudios(){
+  $('ti').textContent='Estudios';$('sub').textContent='Plan de ejemplo: edita las materias o añade las tuyas.';
+  const di=all('mat').flatMap(m=>Object.entries(m.done).map(([s,x])=>({s,x,m}))).sort((a,b)=>b.s.localeCompare(a.s)).slice(0,30);
+  return BLOQUES.map((b,i)=>`<section><div class="hd"><h2>${VI[i]}${b}</h2></div><div class="mats">${all('mat').filter(m=>m.b===i).map(m=>{const l=lec(m,m.pos),t=total(m);return `<div class="mat"><div class="row" style="justify-content:space-between"><h3>${esc(m.n)}</h3>${btn('edM','Editar','t',`data-i="${esc(m.id)}" aria-label="Editar ${esc(m.n)}"`)}</div><p class="m">${m.d.map(x=>cap(DIA[x].slice(0,3))).join(', ')} · ${m.min} min</p><p>Siguiente: ${esc(l.t)}</p><p class="m">${t?`${Math.min(m.pos,t)} de ${t} lecciones`:`${m.pos} lecciones hechas`}</p>${t?`<div class="bar"><i style="width:${Math.min(100,m.pos/t*100)}%"></i></div>`:''}</div>`}).join('')}</div></section>`).join('')+
+  `<section><div class="hd"><h2><img class="ic" src="img/icono.webp" alt="">Diario de lecciones</h2></div>${di.map(({s,x,m})=>`<div class="ev" style="grid-template-columns:110px minmax(0,1fr)"><span class="m">${D(s).getDate()} ${MES[D(s).getMonth()].slice(0,3)}</span><div>${esc(m.n)}: ${esc(x.t||lec(m,x.i).t)}${x.nota?`<p class="m">${esc(x.nota)}</p>`:''}</div></div>`).join('')||'<p class="em">Cuando marques lecciones, aparecerán aquí con tus notas de narración.</p>'}</section>`},
+casa(){
+  const w=mon(date),mm=menu(w),bs=all('buy').sort((a,b)=>!!a.ok-!!b.ok);
+  $('ti').textContent='Casa';$('sub').textContent='Semana del '+sem();
+  return `<section><div class="hd"><h2><img class="vi" src="img/vi-comida.webp" alt="">Menú</h2>${btn('copyM','Copiar la semana anterior','t')}</div>${mm.ej?'<p class="m" style="padding-top:8px">Menú de ejemplo: escribe encima el vuestro.</p>':''}<div class="menu">${DIA.map((d,i)=>`<div class="${add(w,i)===hoy()?'now':''}"><h3>${cap(d)}</h3>${['Comida','Cena'].map((c,j)=>`<label><span class="m">${c}</span><input id="m-${i*2+j}" data-c="menu" data-i="${i*2+j}" value="${esc(mm.p[i*2+j])}"></label>`).join('')}</div>`).join('')}</div></section>
+  <section><div class="hd"><h2><img class="vi" src="img/vi-compra.webp" alt="">Lista de la compra</h2>${bs.some(b=>b.ok)?btn('clrB','Quitar lo comprado','t'):''}</div><form id="fb" class="row" style="padding-top:12px;flex-wrap:nowrap"><input id="buy" placeholder="Leche, pan, tomates…" aria-label="Producto"><button class="p">Añadir</button></form><div class="mats">${bs.map(b=>`<div class="it ${b.ok?'ok':''}"><input type="checkbox" class="ck" id="b-${esc(b.id)}" data-a="buy" data-i="${esc(b.id)}" ${b.ok?'checked':''} aria-label="Comprado: ${esc(b.n)}"><div class="b"><p style="padding-top:4px">${esc(b.n)}</p></div></div>`).join('')||'<p class="em">La lista está vacía. Puedes añadir varios productos separados por comas.</p>'}</div></section>
+  <section><div class="hd"><h2><img class="vi" src="img/vi-limpieza.webp" alt="">Limpieza</h2>${btn('newT','Añadir tarea','t')}</div>${all('task').some(t=>t.ej)?'<p class="m" style="padding-block:8px 14px">Reparto de ejemplo: edita las tareas para adaptarlas a vuestra casa.</p>':''}<div class="days">${DIA.map((d,i)=>{const s=add(w,i);return `<div class="${s===hoy()?'now':''}"><h3>${cap(d)}</h3>${tareas(s).map(t=>filaT(t,s)).join('')||'<p class="em">Libre</p>'}</div>`}).join('')}</div></section>`},
+agenda(){
+  const w=mon(date);$('ti').textContent='Agenda';$('sub').textContent='Semana del '+sem();
+  const fut=all('ev').filter(e=>!e.sem&&(e.hasta||e.date)>add(w,6)&&(e.hasta||e.date)>=hoy()).sort((a,b)=>a.date.localeCompare(b.date));
+  return `<section><div class="row">${btn('newE','Añadir extraescolar, reunión o cita','p')}</div></section><div class="days">${DIA.map((d,i)=>{const s=add(w,i),e=evs(s);return `<section class="${s===hoy()?'now':''}" style="margin:0"><div class="hd"><h3>${cap(d)} ${D(s).getDate()}</h3>${btn('newE','Añadir','t',`data-s="${s}" aria-label="Añadir el ${fd(s)}"`)}</div>${e.map(filaE).join('')||'<p class="em">Nada apuntado</p>'}</section>`}).join('')}</div>${fut.length?`<section style="margin-top:34px"><div class="hd"><h2>Más adelante</h2></div>${fut.map(e=>`<p class="m" style="padding-top:10px">${cap(fd(e.date))}</p>${filaE(e)}`).join('')}</section>`:''}`}};
+
+function render(force){
+  const a=document.activeElement,typing=a&&$('v').contains(a)&&a.matches('input:not(.ck)');
+  if(typing&&!force){dirty=true;return}dirty=false;const f=a?.id;
+  $('v').innerHTML=V[view]();if($('art').alt!==ART[view]){$('art').alt=ART[view];$('art').src='img/cabecera-'+view+'.webp'}
+  $('ctl').innerHTML=view==='estudios'?btn('newM','Añadir materia')+btn('week','Cambiar la semana del curso'):btn('prev','Anterior')+btn('today','Hoy')+btn('next','Siguiente');
+  $('nav').innerHTML=Object.entries(VISTAS).map(([k,t])=>`<button data-a="nav" data-i="${k}" id="nav-${k}" ${k===view?'aria-current="page"':''}>${t}</button>`).join('');
+  if(f&&!$('dlg').open)$(f)?.focus({preventScroll:true})}
+$('v').addEventListener('focusout',()=>setTimeout(()=>dirty&&render(),0));
+
+let tt;function toast(t,undo){const e=$('toast');e.textContent=t;if(undo){const b=document.createElement('button');b.textContent='Deshacer';b.onclick=()=>{undo();e.hidden=true;render(true)};e.append(b)}e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,7000)}
+function borrar(x){if(save({id:x.id,k:x.k,del:true}))toast('Eliminado.',()=>save(x))}
+
+/* formularios */
+const dias=v=>({id:'d',l:'Días',t:'dias',v});
+const F={
+mat:m=>({h:m.n?'Editar materia':'Nueva materia',f:[{id:'n',l:'Materia',v:m.n,q:1},{id:'libro',l:'Libro o material',v:m.libro},{id:'b',l:'Bloque',t:'sel',o:BLOQUES.map((b,i)=>[i,b]),v:m.b},{id:'min',l:'Minutos',t:'number',v:m.min},dias(m.d),{id:'lec',l:'Lecturas',s:'Una por línea, por ejemplo: Capítulo 3, págs. 12 a 16. Puedes añadir | actividad | libro y páginas. Vacío = sin lista de lecturas.',t:'area',v:m.lec.join('\n')},{id:'rep',l:'Lecciones que dedicas a cada línea',t:'number',v:m.rep},{id:'pos',l:'Próxima lección',s:'Cámbialo si ya vais avanzados.',t:'number',v:m.pos+1},{id:'act',l:'Actividades que se van alternando',s:'Una por línea.',t:'area',v:m.act.join('\n')},{id:'peq',l:'Con los pequeños',v:m.peq}]}),
+task:t=>({h:t.n?'Editar tarea':'Nueva tarea',f:[{id:'n',l:'Tarea',v:t.n,q:1},{id:'who',l:'Quién',v:t.who},dias(t.d)]}),
+ev:e=>({h:e.n?'Editar cita':'Nueva cita',f:[{id:'n',l:'Qué',v:e.n,q:1},{id:'tipo',l:'Tipo',s:'En los días de «Vacaciones» no aparecen lecciones.',t:'sel',o:['Extraescolar','Reunión','Cita','Vacaciones'].map(x=>[x,x]),v:e.tipo},{id:'date',l:'Fecha',s:'Si se repite, el primer día.',t:'date',v:e.date,q:1},{id:'hora',l:'Hora',t:'time',v:e.hora},{id:'sem',l:'Se repite',t:'sel',o:[['','No'],['1','Cada semana']],v:e.sem?'1':''},{id:'hasta',l:'Hasta (opcional)',s:'Último día, si se repite o son vacaciones.',t:'date',v:e.hasta},{id:'who',l:'Quién va',v:e.who},{id:'lugar',l:'Lugar',v:e.lugar}]}),
+week:()=>({h:'Semana del curso',f:[{id:'w',l:'¿En qué semana vais? (1 a 36)',s:'Coloca todas las materias en esa semana. El diario de lo hecho no se borra.',t:'number',v:1}]})};
+const NEW={mat:()=>({k:'mat',n:'',b:1,d:[0],min:15,libro:'',lec:[],rep:1,pos:0,act:['Narración oral.'],peq:'',done:{}}),task:()=>({k:'task',n:'',who:'Todos',d:[wd(date)],done:{}}),ev:s=>({k:'ev',n:'',tipo:'Extraescolar',date:s||date,hora:'',hasta:'',who:'',lugar:''}),week:()=>({k:'week'})};
+function abrir(k,x,vals){
+  dl={k,x};const f=F[k](x);
+  $('dlg').innerHTML=`<form id="fd"><h2 id="dt">${f.h}</h2>${f.f.map(c=>{const i='f-'+c.id,at=`id="${i}" name="${c.id}" ${c.q?'required':''}`;if(c.t==='dias')return `<fieldset><legend>${c.l}</legend><div class="dd">${DIA.map((d,j)=>`<label><input type="checkbox" id="f-d${j}" ${c.v.includes(j)?'checked':''}>${cap(d.slice(0,3))}</label>`).join('')}</div></fieldset>`;
+  return `<label for="${i}">${c.l}${c.s?`<small>${c.s}</small>`:''}${c.t==='sel'?`<select ${at}>${c.o.map(([v,t])=>`<option value="${v}" ${v==c.v?'selected':''}>${t}</option>`).join('')}</select>`:c.t==='area'?`<textarea ${at}>${esc(c.v)}</textarea>`:`<input ${at} type="${c.t||'text'}" ${c.t==='number'?'min="1" max="999" required':''} value="${esc(c.v)}">`}</label>`}).join('')}<div class="row"><button class="p">Guardar</button>${btn('close','Cancelar','','type="button"')}${x.id?btn('del','Eliminar','t','type="button"'):''}</div></form>`;
+  if(vals)for(const[i,v]of Object.entries(vals)){const e=$(i);if(e)e.type==='checkbox'?e.checked=v:e.value=v}
+  if(!$('dlg').open)$('dlg').showModal()}
+const vals=()=>Object.fromEntries([...$('dlg').querySelectorAll('input,select,textarea')].map(e=>[e.id,e.type==='checkbox'?e.checked:e.value]));
+$('dlg').addEventListener('close',()=>{dl=null;$('dlg').innerHTML='';render()});
+document.addEventListener('submit',e=>{e.preventDefault();
+  if(e.target.id==='fb'){const a=$('buy').value.split(',').map(s=>s.trim()).filter(Boolean);if(a.length&&a.every(n=>save({id:uid(),k:'buy',n}))){$('buy').value='';render(true);$('buy').focus()}return}
+  const v=vals(),{k,x}=dl,d=DIA.map((_,i)=>i).filter(i=>v['f-d'+i]),lin=s=>s.split('\n').map(t=>t.trim()).filter(Boolean),num=(s,m=1)=>Math.max(m,Math.round(+s)||m);
+  if(k==='week'){const w=Math.min(36,num(v['f-w'])),old=all('mat');if(!old.every(m=>save({...m,pos:(w-1)*m.d.length})))return;$('dlg').close();toast(`Todo colocado en la semana ${w}.`,()=>old.forEach(save));return}
+  const o={...x,id:x.id||uid()};delete o.ej;
+  if(k==='mat'){
+    // el diario conserva el título de lo ya hecho aunque cambien las lecturas
+    o.done=Object.fromEntries(Object.entries(x.done).map(([s,q])=>[s,{...q,t:q.t||lec(x,q.i).t}]));
+    Object.assign(o,{n:v['f-n'],libro:v['f-libro'],b:+v['f-b'],min:num(v['f-min']),d,lec:lin(v['f-lec']),rep:num(v['f-rep']),pos:num(v['f-pos'])-1,act:lin(v['f-act']),peq:v['f-peq']});if(!o.act.length)o.act=['Narración oral.']}
+  if(k==='task')Object.assign(o,{n:v['f-n'],who:v['f-who'],d});
+  if(k==='ev'){for(const c of['n','tipo','date','hora','hasta','who','lugar'])o[c]=v['f-'+c];o.sem=!!v['f-sem']&&o.tipo!=='Vacaciones';if(o.hasta&&o.hasta<o.date){toast('«Hasta» no puede ser anterior a la fecha.');$('f-hasta').focus();return}}
+  if(save(o))$('dlg').close()});
+
+const A={
+nav(b){view=b.dataset.i;history.replaceState(null,'','#'+view);render(true);scrollTo(0,0)},
+prev(){date=add(date,view==='hoy'?-1:-7);render(true)},next(){date=add(date,view==='hoy'?1:7);render(true)},today(){date=hoy();render(true)},
+go(b){date=b.dataset.s;render(true);scrollTo(0,0)},
+lec(b){if(date>hoy()){b.checked=false;toast('Podrás marcarla cuando llegue ese día.');return}const m=get(b.dataset.i),o={...m,done:{...m.done}};
+  if(o.done[date]){const q=o.done[date];delete o.done[date];o.pos=Math.min(m.pos,q.i);if(q.nota)toast('Lección desmarcada y nota borrada.',()=>save(m))}
+  else{const i=idx(m,date);o.done[date]={i,t:lec(m,i).t,nota:''};o.pos=Math.max(m.pos,i+1)}
+  save(o);render(true)},
+task(b){const t=get(b.dataset.i),o={...t,done:{...t.done}};o.done[b.dataset.s]?delete o.done[b.dataset.s]:o.done[b.dataset.s]=1;save(o);render(true)},
+buy(b){const x=get(b.dataset.i);save({...x,ok:!x.ok});render(true)},
+clrB(){const x=all('buy').filter(b=>b.ok);if(x.every(b=>save({id:b.id,k:'buy',del:true})))toast('Lista limpia.',()=>x.forEach(save));render(true)},
+copyM(){const w=mon(date),old=menu(w);if(save({id:'menu-'+w,k:'menu',p:[...menu(add(w,-7)).p]}))toast('Menú copiado.',()=>save(old));render(true)},
+edM(b){abrir('mat',get(b.dataset.i))},edT(b){abrir('task',get(b.dataset.i))},edE(b){abrir('ev',get(b.dataset.i))},
+newM(){abrir('mat',NEW.mat())},newT(){abrir('task',NEW.task())},newE(b){abrir('ev',NEW.ev(b.dataset.s))},week(){abrir('week',NEW.week())},
+close(){$('dlg').close()},del(){borrar(dl.x);$('dlg').close()}};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b)});
+document.addEventListener('change',e=>{const c=e.target.dataset?.c;
+  if(c==='menu'){const m=menu(mon(date)),p=[...m.p];p[e.target.dataset.i]=e.target.value;save({id:m.id,k:'menu',p})}
+  if(c==='nota'){const m=get(e.target.dataset.i);save({...m,done:{...m.done,[date]:{...m.done[date],nota:e.target.value}}})}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&hoy()!==last){if(date===last)date=hoy();last=hoy();render()}});
+const ruta=()=>{const h=location.hash.slice(1);if(VISTAS[h])view=h};
+addEventListener('hashchange',()=>{ruta();render(true)});
+function start(s){ruta();if(s?.view){view=s.view;date=s.date}setMode('load');render(true);if(s?.dl)abrir(s.dl.k,s.dl.x,s.vals);boot()}
+const hot=window.claude?.hot;hot?.snapshot(()=>({view,date,dl,vals:dl?vals():null}));
+hot?.ready?hot.ready(start):start(hot?.data);
+}
