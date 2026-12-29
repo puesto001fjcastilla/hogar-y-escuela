@@ -1,0 +1,36 @@
+// Usuario y datos sincronizados con Firebase. Solo se descarga cuando alguien entra con su usuario.
+// Esta configuración identifica el proyecto y es pública: lo que protege los datos es firestore.rules.
+window.NUBE=(()=>{
+const CONFIG={
+  apiKey:'AIzaSyCCayzBIaaR4CFEtcA3aB4oxr2FIKHaA-c',
+  authDomain:'hogar-y-escuela.firebaseapp.com',
+  projectId:'hogar-y-escuela',
+  storageBucket:'hogar-y-escuela.firebasestorage.app',
+  messagingSenderId:'318162109547',
+  appId:'1:318162109547:web:5d166f2e1ee14eaa571d2e'
+};
+const SDK='https://www.gstatic.com/firebasejs/13.5.1/';
+let carga=null;
+function abre(){
+  return carga??=(async()=>{
+    const [a,u,f]=await Promise.all(['app','auth','firestore'].map(m=>import(SDK+'firebase-'+m+'.js')));
+    const app=a.initializeApp(CONFIG),auth=u.getAuth(app);auth.languageCode='es';
+    // La copia local permite consultar y apuntar cosas aunque se corte la conexión un momento.
+    const fs=f.initializeFirestore(app,{localCache:f.persistentLocalCache({tabManager:f.persistentMultipleTabManager()})});
+    return{u,f,auth,fs}})().catch(e=>{carga=null;throw e})}
+return{
+  // Devuelve el usuario que ya había entrado, o null. avisa() se llama si después sale en otra pestaña.
+  async usuario(avisa){const{u,auth}=await abre();await auth.authStateReady();const x=auth.currentUser;
+    if(x)u.onAuthStateChanged(auth,y=>{if(y?.uid!==x.uid)avisa()});
+    return x&&{uid:x.uid,correo:x.email}},
+  async entrar(correo,clave){const{u,auth}=await abre();await u.signInWithEmailAndPassword(auth,correo,clave)},
+  async olvido(correo){const{u,auth}=await abre();await u.sendPasswordResetEmail(auth,correo)},
+  async salir(){const{u,f,auth,fs}=await abre();await u.signOut(auth);try{await f.terminate(fs);await f.clearIndexedDbPersistence(fs)}catch{/* otra pestaña abierta la está usando */}},
+  // Misma forma que la base de datos de Claude, dentro de la carpeta de cada usuario.
+  async db(uid){const{f,fs}=await abre(),col=f.collection(fs,'users',uid,'items');let ult={};
+    return{nube:true,todo:()=>ult,
+      async pon(o){const ops=[...Object.keys(ult).filter(i=>!o[i]).map(i=>b=>b.delete(f.doc(col,i))),...Object.entries(o).map(([i,x])=>b=>b.set(f.doc(col,i),x))];
+        for(let i=0;i<ops.length;i+=400){const b=f.writeBatch(fs);ops.slice(i,i+400).forEach(g=>g(b));await b.commit()}},
+      doc:p=>({set:x=>f.setDoc(f.doc(col,p.replace('items/','')),x)}),
+      collection:()=>({onSnapshot:(ok,mal)=>f.onSnapshot(col,{includeMetadataChanges:true},s=>{ult=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));ok(s)},mal)})}}
+}})();

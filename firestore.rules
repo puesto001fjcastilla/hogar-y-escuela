@@ -1,0 +1,16 @@
+rules_version = '2';
+
+// Cada usuario solo puede leer y escribir dentro de su propia carpeta. Todo lo demás está cerrado.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/items/{item} {
+      function esSuyo() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      allow read, delete: if esSuyo();
+      allow create, update: if esSuyo()
+        && request.resource.data.id == item
+        && request.resource.data.k in ['mat', 'task', 'ev', 'buy', 'menu'];
+    }
+  }
+}

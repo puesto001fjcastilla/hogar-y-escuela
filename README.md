@@ -11,13 +11,16 @@ Planificador familiar en español para educar en casa y organizar el hogar, con 
 
 **https://puesto001fjcastilla.github.io/hogar-y-escuela/**
 
-No hay que instalar nada ni crear una cuenta.
+No hay que instalar nada.
 
 ## Guardado de datos
 
-Los datos se guardan en el navegador de cada persona. No se envían a ningún servidor ni se comparten entre dispositivos, y se pierden si se borran los datos del navegador.
+- **Con usuario:** los datos se guardan en Firebase y aparecen al día en todos los dispositivos donde se entre con ese usuario. Los usuarios los crea quien administra el proyecto.
+- **Sin usuario:** los datos se quedan en el navegador y se pierden si se borran sus datos.
 
-Con **Copia de datos**, al final de cada sección, se descarga un archivo con todo lo guardado y se carga en otro dispositivo. Cargar una copia sustituye lo que hubiera en ese dispositivo.
+Con **Copia de datos**, al final de cada sección, se descarga un archivo con todo lo guardado y se puede volver a cargar.
+
+La configuración de Firebase de `nube.js` es pública por diseño. Lo que protege los datos son las reglas de `firestore.rules`: cada usuario solo accede a los suyos.
 
 Publicada como artefacto de Claude con la capacidad `db`, la app guarda en la base de datos de ese artefacto.
 

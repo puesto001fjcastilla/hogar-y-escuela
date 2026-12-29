@@ -17,13 +17,13 @@ let mode='load',db=null;
 const get=id=>store.get(id)||def.get(id);
 const all=k=>[...new Map([...def,...store]).values()].filter(x=>x.k===k&&!x.del);
 const msg={load:'Conectando con el servidor…',db:'Todo guardado en el servidor',saving:'Guardando en el servidor…',err:'Sin conexión con el servidor. Puedes consultar, pero no se guardará nada. Abre la app con tu cuenta de Claude iniciada y pulsa «Reintentar».'};
-function setMode(m){mode=m;pinta(m);$('cp').hidden=!(m==='db'&&db?.pon)}
+function setMode(m){mode=m;pinta(m);$('cp').hidden=!(m==='db'&&db?.pon);pintaCuenta()}
 function pinta(m){const e=$('st');e.textContent=msg[m];e.className=m;if(m==='err'){const b=document.createElement('button');b.textContent='Reintentar';b.onclick=()=>location.reload();e.append(' ',b)}}
 function save(x){
   if(mode!=='db'){toast(mode==='load'?'Espera un momento: aún estoy conectando con el servidor.':'No se ha guardado: ahora mismo no es posible guardar.');return false}
   x=JSON.parse(JSON.stringify(x));const old=store.get(x.id);store.set(x.id,x);
   pend[x.id]=(pend[x.id]||0)+1;pinta('saving');
-  queue[x.id]=(queue[x.id]||Promise.resolve()).then(()=>db.doc('items/'+x.id).set(x)).catch(()=>{if(store.get(x.id)===x){old?store.set(x.id,old):store.delete(x.id)}toast('No se ha guardado. Revisa la conexión y repítelo.');render()}).finally(()=>{pend[x.id]--;if(mode==='db'&&!Object.values(pend).some(Boolean))pinta('db')});
+  queue[x.id]=(db.nube?db.doc('items/'+x.id).set(x):(queue[x.id]||Promise.resolve()).then(()=>db.doc('items/'+x.id).set(x))).catch(()=>{if(store.get(x.id)===x){old?store.set(x.id,old):store.delete(x.id)}toast('No se ha guardado. Revisa la conexión y repítelo.');render()}).finally(()=>{pend[x.id]--;if(mode==='db'&&!Object.values(pend).some(Boolean))pinta('db')});
   return true}
 // Fuera de Claude, las fichas se guardan en este navegador con la misma forma que la base de datos.
 const LOCAL='hogar-escuela-local';
@@ -32,15 +32,35 @@ function dbLocal(){
   escribe(lee());let avisa=()=>{};
   return{todo:lee,pon(o){escribe(o);avisa()},doc:p=>({set:async x=>{const o=lee();o[p.replace('items/','')]=x;escribe(o)}}),
     collection:()=>({onSnapshot(ok){const emite=()=>ok({docs:Object.entries(lee()).map(([id,x])=>({id,data:()=>x})),metadata:{}});avisa=emite;emite();addEventListener('storage',e=>{if(e.key===LOCAL||e.key===null)emite()})}})}}
+// Usuario: la marca indica que en este navegador hay una sesión; sin ella no se carga nada de Firebase.
+const MARCA='hogar-escuela-sesion';let user=null;
+function marca(v){try{if(v===undefined)return localStorage.getItem(MARCA)==='1';v?localStorage.setItem(MARCA,'1'):localStorage.removeItem(MARCA)}catch{}return false}
+const donde=()=>db?.nube?'en tu cuenta':'en este dispositivo';
+function pintaCuenta(){
+  const e=$('cu');e.hidden=!!window.claude?.use||!window.NUBE;if(e.hidden)return;
+  e.innerHTML=marca()?`${user?`<span class="m">${esc(user.correo)}</span> `:''}${btn('salir','Salir','t')}`:btn('entrar','Entrar con mi usuario')}
+const FALLO={'auth/invalid-credential':'El correo o la contraseña no son correctos.','auth/wrong-password':'El correo o la contraseña no son correctos.','auth/user-not-found':'El correo o la contraseña no son correctos.','auth/invalid-email':'Ese correo no está bien escrito.','auth/user-disabled':'Este usuario está desactivado.','auth/too-many-requests':'Demasiados intentos. Espera unos minutos.','auth/network-request-failed':'No hay conexión. Inténtalo de nuevo.'};
+const fallo=e=>FALLO[e?.code]||'No he podido conectar. Inténtalo dentro de un momento.';
+async function entra(){
+  const b=$('fe').querySelector('button.p');b.disabled=true;$('fe-e').textContent='Entrando…';
+  try{await NUBE.entrar($('fe-c').value.trim(),$('fe-p').value);marca(true);location.reload()}catch(e){if($('fe')){b.disabled=false;$('fe-e').textContent=fallo(e)}}}
+// Primera entrada con la cuenta vacía: se ofrece subir lo que ya había en este navegador.
+function ofreceSubir(){
+  let v;try{v=Object.keys(JSON.parse(localStorage.getItem(LOCAL)||'{}')).length}catch{}
+  if(v&&!$('dlg').open)dlgCopia('Pasar tus datos a tu cuenta','<p style="margin-top:14px">En este navegador ya habías guardado datos. Si los pasas a tu cuenta, los verás en todos tus dispositivos.</p>',btn('subir','Pasarlos a mi cuenta','p')+btn('close','Ahora no'))}
 async function boot(){
   const enClaude=!!window.claude?.use;
   if(!enClaude)Object.assign(msg,{db:'Todo guardado en este navegador',saving:'Guardando…',err:'Este navegador no permite guardar datos. Prueba fuera del modo privado y pulsa «Reintentar».'});
   const t=setTimeout(()=>{if(mode==='load')$('st').textContent='Sigo conectando con el servidor. Puede tardar un minuto…'},10000);
-  try{db=enClaude?await claude.use('db'):dbLocal()}catch{db=null}
+  if(!enClaude&&marca()){
+    Object.assign(msg,{load:'Conectando con tu cuenta…',db:'Todo guardado en tu cuenta',saving:'Guardando en tu cuenta…',err:'No he podido conectar con tu cuenta. Revisa la conexión y pulsa «Reintentar».'});pinta('load');
+    try{user=await NUBE.usuario(()=>location.reload());db=user&&await NUBE.db(user.uid)}catch{clearTimeout(t);setMode('err');return}
+    if(!user){marca(false);clearTimeout(t);location.reload();return}
+  }else try{db=enClaude?await claude.use('db'):dbLocal()}catch{db=null}
   if(!db){clearTimeout(t);setMode('err');return}
   db.collection('items').onSnapshot(s=>{
-    const seen=new Set();s.docs.forEach(d=>{const x=d.data();seen.add(d.id);if(!pend[d.id]&&x&&x.k)store.set(d.id,{...x,id:d.id})});
-    if(!s.metadata?.fromCache){[...store.keys()].forEach(i=>{if(!seen.has(i)&&!pend[i])store.delete(i)});clearTimeout(t);if(mode!=='db'){setMode('db');mudar()}}
+    const seen=new Set();s.docs.forEach(d=>{const x=d.data();seen.add(d.id);if((db.nube||!pend[d.id])&&x&&x.k)store.set(d.id,{...x,id:d.id})});
+    if(!s.metadata?.fromCache){[...store.keys()].forEach(i=>{if(!seen.has(i)&&(db.nube||!pend[i]))store.delete(i)});clearTimeout(t);if(mode!=='db'){setMode('db');if(Object.values(pend).some(Boolean))pinta('saving');mudar();if(db.nube&&!s.docs.length)ofreceSubir()}}
     render()},()=>{clearTimeout(t);setMode('err')})}
 // Lo que una versión anterior dejó en este navegador se sube una vez al servidor y se borra de aquí.
 async function mudar(){
@@ -67,7 +87,7 @@ function dlgCopia(h,cuerpo,botones){dl=null;$('dlg').innerHTML=`<h2 id="dt">${h}
 async function abreCopia(f){
   if(!f)return;
   try{if(f.size>2e7)throw Error('tamaño');copia=leeCopia(await f.text())}catch{copia=null;toast('Ese archivo no es una copia válida de Hogar y escuela. No se ha cambiado nada.');$('dlg').close();return}
-  dlgCopia('Cargar esta copia',`<p style="margin-top:14px">${copia.fecha?'Es la copia del '+fd(copia.fecha)+' de '+copia.fecha.slice(0,4)+'. ':''}Sustituirá todo lo que hay guardado en este dispositivo.</p>`,btn('ponCopia','Sustituir y cargar','p')+btn('close','Cancelar'))}
+  dlgCopia('Cargar esta copia',`<p style="margin-top:14px">${copia.fecha?'Es la copia del '+fd(copia.fecha)+' de '+copia.fecha.slice(0,4)+'. ':''}Sustituirá todo lo que hay guardado ${donde()}.</p>`,btn('ponCopia','Sustituir y cargar','p')+btn('close','Cancelar'))}
 
 /* estudios */
 const evs=s=>all('ev').filter(e=>e.tipo==='Vacaciones'?e.date<=s&&s<=(e.hasta||e.date):e.sem?wd(e.date)===wd(s)&&e.date<=s&&(!e.hasta||s<=e.hasta):e.date===s).sort((a,b)=>(a.hora||'').localeCompare(b.hora||''));
@@ -144,6 +164,7 @@ function abrir(k,x,vals){
 const vals=()=>Object.fromEntries([...$('dlg').querySelectorAll('input,select,textarea')].map(e=>[e.id,e.type==='checkbox'?e.checked:e.value]));
 $('dlg').addEventListener('close',()=>{if($('dlg').open)return;dl=null;$('dlg').innerHTML='';render()});
 document.addEventListener('submit',e=>{e.preventDefault();
+  if(e.target.id==='fe'){entra();return}
   if(e.target.id==='fb'){const a=$('buy').value.split(',').map(s=>s.trim()).filter(Boolean);if(a.length&&a.every(n=>save({id:uid(),k:'buy',n}))){$('buy').value='';render(true);$('buy').focus()}return}
   const v=vals(),{k,x}=dl,d=DIA.map((_,i)=>i).filter(i=>v['f-d'+i]),lin=s=>s.split('\n').map(t=>t.trim()).filter(Boolean),num=(s,m=1)=>Math.max(m,Math.round(+s)||m);
   if(k==='week'){const w=Math.min(36,num(v['f-w'])),old=all('mat');if(!old.every(m=>save({...m,pos:(w-1)*m.d.length})))return;$('dlg').close();toast(`Todo colocado en la semana ${w}.`,()=>old.forEach(save));return}
@@ -157,9 +178,15 @@ document.addEventListener('submit',e=>{e.preventDefault();
   if(save(o))$('dlg').close()});
 
 const A={
-copia(){dlgCopia('Copia de datos','<p style="margin-top:14px">Descarga una copia para no perder tus datos o para llevarlos a otro dispositivo. Allí, abre la app y carga el archivo.</p><label for="fc">Cargar una copia<small>Sustituye lo guardado en este dispositivo. Antes te pediré que lo confirmes.</small><input type="file" id="fc" data-c="copia" accept=".json,application/json"></label>',btn('bajaCopia','Descargar copia','p')+btn('close','Cerrar'))},
+entrar(){dlgCopia('Entrar con mi usuario','<form id="fe"><label for="fe-c">Correo<input id="fe-c" type="email" autocomplete="username" required></label><label for="fe-p">Contraseña<input id="fe-p" type="password" autocomplete="current-password" required></label><p id="fe-e" role="status" style="margin-top:12px;color:var(--red)"></p><div class="row"><button class="p">Entrar</button><button type="button" data-a="close">Cancelar</button></div><button type="button" class="t" data-a="olvido">Crear o recuperar mi contraseña</button></form>','');$('fe-c').focus()},
+async olvido(){const c=$('fe-c');if(!c.value||!c.checkValidity()){$('fe-e').textContent='Escribe primero tu correo.';c.focus();return}
+  $('fe-e').textContent='Enviando…';let m='Si ese correo tiene usuario, recibirás un mensaje para elegir tu contraseña. Mira también en el correo no deseado.';try{await NUBE.olvido(c.value.trim())}catch(e){if(e?.code!=='auth/user-not-found')m=fallo(e)}if($('fe-e'))$('fe-e').textContent=m},
+async salir(){if(Object.values(pend).some(Boolean)){toast('Espera un momento: aún se están guardando cambios.');return}
+  try{await NUBE.salir()}catch{toast('No he podido cerrar la sesión. Revisa la conexión.');return}marca(false);location.reload()},
+async subir(){$('dlg').close();try{const o=JSON.parse(localStorage.getItem(LOCAL));await db.pon({...o,...db.todo()});localStorage.removeItem(LOCAL);toast('Tus datos ya están en tu cuenta.')}catch{toast('No se han podido pasar. Siguen guardados en este navegador.')}},
+copia(){dlgCopia('Copia de datos',`<p style="margin-top:14px">${db.nube?'Tus datos ya se guardan en tu cuenta. Puedes descargar una copia por seguridad.':'Descarga una copia para no perder tus datos o para llevarlos a otro dispositivo. Allí, abre la app y carga el archivo.'}</p><label for="fc">Cargar una copia<small>Sustituye lo guardado ${donde()}. Antes te pediré que lo confirmes.</small><input type="file" id="fc" data-c="copia" accept=".json,application/json"></label>`,btn('bajaCopia','Descargar copia','p')+btn('close','Cerrar'))},
 bajaCopia(){const u=URL.createObjectURL(new Blob([JSON.stringify({app:'hogar-y-escuela',version:1,fecha:hoy(),datos:Object.values(db.todo())})],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='hogar-y-escuela-'+hoy()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);$('dlg').close();toast('Copia preparada. Búscala en tus descargas.')},
-ponCopia(){const antes=db.todo(),c=copia;copia=null;$('dlg').close();try{db.pon(c.o);toast('Copia cargada.',()=>db.pon(antes))}catch{toast('No se ha podido cargar la copia. Tus datos siguen como estaban.')}render(true)},
+async ponCopia(){const antes=db.todo(),c=copia;copia=null;$('dlg').close();try{await db.pon(c.o);toast('Copia cargada.',()=>Promise.resolve(db.pon(antes)).catch(()=>toast('No se ha podido deshacer.')))}catch{toast('No se ha podido cargar la copia. Tus datos siguen como estaban.')}render(true)},
 nav(b){view=b.dataset.i;history.replaceState(null,'','#'+view);render(true);scrollTo(0,0)},
 prev(){date=add(date,view==='hoy'?-1:-7);render(true)},next(){date=add(date,view==='hoy'?1:7);render(true)},today(){date=hoy();render(true)},
 go(b){date=b.dataset.s;render(true);scrollTo(0,0)},
